@@ -879,7 +879,7 @@ export function MonthsSection({ data, role, selectedMonth, onChangeMonth, onUpda
             </div>
             <div>
               <label className="text-xs font-medium block mb-1" style={{ color: 'var(--shared)' }}>
-                Mūsų bendra mėnesio intencija
+                Mūsų mėnesio intencija
               </label>
               <textarea
                 rows={2}

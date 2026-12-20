@@ -33,7 +33,7 @@ import {
 } from '../lib/dates2027';
 import { calculateRhythmWindow, getDayRecord } from '../lib/rhythm';
 import { createId, getRoleDisplayName } from '../lib/storage';
-import { ScopeBadge, ScopeFilter, ScopeFilterTabs, ScopeSelector } from '../components/ScopeBadge';
+import { ScopeBadge, ScopeFilter, ScopeFilterTabs, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 
 const MOOD_LABELS = ['', 'Sunki', 'Prislopinta', 'Rami', 'Šviesi', 'Pakili'];
 const ENERGY_LABELS = ['', 'Išsekusi', 'Žema', 'Vidutinė', 'Gera', 'Kupina'];
@@ -95,6 +95,7 @@ export function TodaySection({
   onChangeDate,
   onUpdateData,
 }: TodaySectionProps) {
+  const scopeLabels = useScopeLabels();
   const [focusInput, setFocusInput] = useState('');
   const [editingFocusId, setEditingFocusId] = useState<string | null>(null);
   const [editingFocusText, setEditingFocusText] = useState('');
@@ -418,7 +419,9 @@ export function TodaySection({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="font-serif-display text-2xl font-semibold">Užduotys</h3>
-                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Asmeninės („Tik aš“) ir bendros užduotys šiai dienai.</p>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  Asmeninės („{scopeLabels.as}“) ir „{scopeLabels.bendras}“ užduotys šiai dienai.
+                </p>
               </div>
               <ScopeFilterTabs value={taskFilter} onChange={setTaskFilter} />
             </div>

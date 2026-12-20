@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Cloud,
@@ -14,15 +15,16 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { AppData, PersonRole, SyncStatus, ThemeId } from '../types';
+import { AppData, PersonRole, SyncStatus, ThemeId, VisibilityScope } from '../types';
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../lib/firebase';
-import { THEMES } from '../lib/storage';
+import { getScopeLabels, THEMES } from '../lib/storage';
 
 interface SyncSettingsModalProps {
   open: boolean;
   onClose: () => void;
   data: AppData;
   onUpdateProfileNames: (names: Record<PersonRole, string>) => void;
+  onUpdateScopeLabels: (labels: Record<VisibilityScope, string>) => void;
   theme: ThemeId;
   onSelectTheme: (t: ThemeId) => void;
   role: PersonRole;
@@ -43,6 +45,7 @@ export function SyncSettingsModal({
   onClose,
   data,
   onUpdateProfileNames,
+  onUpdateScopeLabels,
   theme,
   onSelectTheme,
   role,
@@ -62,6 +65,24 @@ export function SyncSettingsModal({
   const [confirmClear, setConfirmClear] = useState(false);
   const [nameAs, setNameAs] = useState(data.profileNames.as);
   const [namePartner, setNamePartner] = useState(data.profileNames.partneris);
+  const currentScopeLabels = getScopeLabels(data);
+  const [labelAs, setLabelAs] = useState(currentScopeLabels.as);
+  const [labelShared, setLabelShared] = useState(currentScopeLabels.bendras);
+
+  useEffect(() => {
+    if (!open) return;
+    setNameAs(data.profileNames.as);
+    setNamePartner(data.profileNames.partneris);
+    const next = getScopeLabels(data);
+    setLabelAs(next.as);
+    setLabelShared(next.bendras);
+    setRoomInput(roomCode);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, data, roomCode, onClose]);
 
   if (!open) return null;
 
@@ -96,15 +117,23 @@ export function SyncSettingsModal({
     });
   };
 
-  return (
+  const handleSaveScopeLabels = () => {
+    onUpdateScopeLabels({
+      as: labelAs.trim() || 'Aš',
+      bendras: labelShared.trim() || 'Mūsų',
+    });
+  };
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(5, 7, 12, 0.72)', backdropFilter: 'blur(6px)' }}
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(5, 7, 12, 0.78)', backdropFilter: 'blur(8px)' }}
       role="dialog"
       aria-modal="true"
       aria-label="Nustatymai ir sinchronizacija"
+      onClick={onClose}
     >
-      <div className="card w-full max-w-xl max-h-[90dvh] overflow-y-auto p-5 sm:p-6 animate-fade-in">
+      <div className="card w-full max-w-xl max-h-[90dvh] overflow-y-auto p-5 sm:p-6 animate-fade-in" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-4 pb-4 border-b" style={{ borderColor: 'var(--border)' }}>
           <div>
             <h2 className="font-serif-display text-2xl sm:text-3xl font-semibold">
@@ -154,7 +183,11 @@ export function SyncSettingsModal({
                       {active && <Check className="w-4 h-4" style={{ color: 'var(--accent)' }} />}
                     </div>
                     <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                      {customName !== label ? `Vardas: ${customName}` : r === 'as' ? 'Matote „Tik aš“ ir bendrus įrašus' : 'Partnerio asmeniniai ir bendri įrašai'}
+                      {customName !== label
+                        ? `Vardas: ${customName}`
+                        : r === 'as'
+                          ? `Matote „${currentScopeLabels.as}“ ir „${currentScopeLabels.bendras}“ įrašus`
+                          : `Partnerio asmeniniai ir „${currentScopeLabels.bendras}“ įrašai`}
                     </p>
                   </button>
                 );
@@ -186,6 +219,35 @@ export function SyncSettingsModal({
                   onBlur={handleSaveNames}
                   className="input-field text-sm"
                   placeholder="Partneris"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <div>
+                <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>
+                  Asmeninės žymos pavadinimas
+                </label>
+                <input
+                  type="text"
+                  value={labelAs}
+                  onChange={(e) => setLabelAs(e.target.value)}
+                  onBlur={handleSaveScopeLabels}
+                  className="input-field text-sm"
+                  placeholder="Aš"
+                />
+              </div>
+              <div>
+                <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>
+                  Bendros žymos pavadinimas
+                </label>
+                <input
+                  type="text"
+                  value={labelShared}
+                  onChange={(e) => setLabelShared(e.target.value)}
+                  onBlur={handleSaveScopeLabels}
+                  className="input-field text-sm"
+                  placeholder="Mūsų"
                 />
               </div>
             </div>
@@ -354,6 +416,7 @@ export function SyncSettingsModal({
           </section>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -31,7 +31,7 @@ export const NAV_ITEMS: {
   { id: 'menesiai', label: 'Mėnesio vaizdai', shortLabel: 'Mėnesiai', icon: CalendarDays },
   { id: 'metai', label: 'Metų kalnas ir 365 d.', shortLabel: 'Metai', icon: Mountain },
   { id: 'atradimas', label: 'Savęs atradimas', shortLabel: 'Atradimas', icon: Compass },
-  { id: 'sarasai', label: 'Bendri sąrašai', shortLabel: 'Sąrašai', icon: ListChecks },
+  { id: 'sarasai', label: 'Mūsų sąrašai', shortLabel: 'Sąrašai', icon: ListChecks },
 ];
 
 interface LayoutProps {

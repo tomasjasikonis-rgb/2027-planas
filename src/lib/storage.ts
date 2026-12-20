@@ -1,5 +1,10 @@
-import { AppData, PersonRole, SyncConfig, ThemeId } from '../types';
+import { AppData, PersonRole, SyncConfig, ThemeId, VisibilityScope } from '../types';
 import { createDemoAppData, createEmptyAppData } from './demoData';
+
+export const DEFAULT_SCOPE_LABELS: Record<VisibilityScope, string> = {
+  as: 'Aš',
+  bendras: 'Mūsų',
+};
 
 const DATA_KEY = 'aiskumo_metai_2027_data_v1';
 const THEME_KEY = 'aiskumo_metai_2027_theme_v1';
@@ -101,6 +106,7 @@ export function loadAppData(): AppData {
           ...parsed,
           yearEvents: Array.isArray(parsed.yearEvents) ? parsed.yearEvents : demoFallbackEvents,
           profileNames: { ...base.profileNames, ...(parsed.profileNames ?? {}) },
+          scopeLabels: { ...DEFAULT_SCOPE_LABELS, ...(parsed.scopeLabels ?? {}) },
           trackerSettings: { ...base.trackerSettings, ...(parsed.trackerSettings ?? {}) },
           months: { ...base.months, ...(parsed.months ?? {}) },
           lifeWheelByPerson: { ...base.lifeWheelByPerson, ...(parsed.lifeWheelByPerson ?? {}) },
@@ -129,4 +135,11 @@ export function createId(prefix: string): string {
 
 export function getRoleDisplayName(data: AppData, role: PersonRole): string {
   return data.profileNames[role]?.trim() || (role === 'as' ? 'Aš' : 'Partneris');
+}
+
+export function getScopeLabels(data: AppData): Record<VisibilityScope, string> {
+  return {
+    as: data.scopeLabels?.as?.trim() || DEFAULT_SCOPE_LABELS.as,
+    bendras: data.scopeLabels?.bendras?.trim() || DEFAULT_SCOPE_LABELS.bendras,
+  };
 }

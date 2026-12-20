@@ -197,6 +197,7 @@ export interface AppData {
   isDemoData: boolean;
   updatedAt: string;
   profileNames: Record<PersonRole, string>;
+  scopeLabels?: Record<VisibilityScope, string>;
   trackerSettings: Record<PersonRole, TrackerSettings>;
   days: Record<string, DayRecord>;
   mountain: {

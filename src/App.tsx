@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { NavSection } from './types';
 import { getDefault2027Today, getWeekKeyForDate, parseDateKey } from './lib/dates2027';
+import { getScopeLabels } from './lib/storage';
 import { useAppState } from './hooks/useAppState';
 import { Layout } from './components/Layout';
+import { ScopeLabelsProvider } from './components/ScopeBadge';
 import { SyncSettingsModal } from './components/SyncSettingsModal';
 import { TodaySection } from './sections/TodaySection';
 import { MountainSection } from './sections/MountainSection';
@@ -44,8 +46,10 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const scopeLabels = getScopeLabels(data);
+
   return (
-    <>
+    <ScopeLabelsProvider value={scopeLabels}>
       <Layout
         activeSection={activeSection}
         onSelectSection={(sec) => {
@@ -89,6 +93,7 @@ export function App() {
         onClose={() => setSettingsOpen(false)}
         data={data}
         onUpdateProfileNames={(profileNames) => updateData((prev) => ({ ...prev, profileNames }))}
+        onUpdateScopeLabels={(nextLabels) => updateData((prev) => ({ ...prev, scopeLabels: nextLabels }))}
         theme={theme}
         onSelectTheme={setTheme}
         role={role}
@@ -103,7 +108,7 @@ export function App() {
         onClearDemoData={clearDemoData}
         onRestoreDemoData={restoreDemoData}
       />
-    </>
+    </ScopeLabelsProvider>
   );
 }
 

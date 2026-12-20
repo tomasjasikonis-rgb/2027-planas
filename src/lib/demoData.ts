@@ -123,6 +123,7 @@ export function createEmptyAppData(): AppData {
     isDemoData: false,
     updatedAt: new Date().toISOString(),
     profileNames: { as: 'Aš', partneris: 'Partneris' },
+    scopeLabels: { as: 'Aš', bendras: 'Mūsų' },
     trackerSettings: {
       as: { ...DEFAULT_TRACKER_SETTINGS, supplementList: [...DEFAULT_TRACKER_SETTINGS.supplementList] },
       partneris: { ...DEFAULT_TRACKER_SETTINGS, supplementList: [...DEFAULT_TRACKER_SETTINGS.supplementList] },
@@ -504,6 +505,7 @@ export function createDemoAppData(): AppData {
     isDemoData: true,
     updatedAt: new Date().toISOString(),
     profileNames: { as: 'Aš', partneris: 'Partneris' },
+    scopeLabels: { as: 'Aš', bendras: 'Mūsų' },
     trackerSettings: {
       as: { ...DEFAULT_TRACKER_SETTINGS, supplementList: [...DEFAULT_TRACKER_SETTINGS.supplementList] },
       partneris: { water: true, sleep: true, supplements: true, waterGoal: 7, supplementList: ['Vitaminas D3', 'Magnis', 'B grupės vitaminai'] },

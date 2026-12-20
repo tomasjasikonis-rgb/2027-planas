@@ -56,7 +56,7 @@ export function ListsSection({ data, role, onUpdateData }: ListsSectionProps) {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] font-semibold" style={{ color: 'var(--accent)' }}>Kasdienė tvarka ir įkvėpimai</p>
-          <h2 className="font-serif-display text-3xl sm:text-4xl font-semibold mt-1">Bendri sąrašai ir užrašai</h2>
+          <h2 className="font-serif-display text-3xl sm:text-4xl font-semibold mt-1">Mūsų sąrašai ir užrašai</h2>
         </div>
         <ScopeFilterTabs value={scopeFilter} onChange={setScopeFilter} />
       </div>

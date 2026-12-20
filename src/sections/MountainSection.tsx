@@ -35,7 +35,7 @@ import {
 import { isDayActiveForPerson } from '../lib/rhythm';
 import { createId, getRoleDisplayName } from '../lib/storage';
 import { TopographicMountain } from '../components/TopographicMountain';
-import { ScopeBadge, ScopeSelector } from '../components/ScopeBadge';
+import { ScopeBadge, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 
 interface MountainSectionProps {
   data: AppData;
@@ -106,6 +106,7 @@ function layoutMonthSegments(events: YearSpanEvent[], month: number) {
 }
 
 export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }: MountainSectionProps) {
+  const scopeLabels = useScopeLabels();
   const [goalMode, setGoalMode] = useState<'asmeninis' | 'bendras'>('asmeninis');
   const [selectedQuarter, setSelectedQuarter] = useState<1 | 2 | 3 | 4>(1);
   const [editingSummit, setEditingSummit] = useState(false);
@@ -373,7 +374,7 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
                     }}
                   >
                     <Users className="w-3.5 h-3.5" />
-                    Bendras
+                    {scopeLabels.bendras}
                   </button>
                 </div>
               </div>

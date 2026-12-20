@@ -1,7 +1,28 @@
+import { createContext, ReactNode, useContext } from 'react';
 import { User, Users } from 'lucide-react';
 import { VisibilityScope } from '../types';
 
+const ScopeLabelsContext = createContext<Record<VisibilityScope, string>>({
+  as: 'Aš',
+  bendras: 'Mūsų',
+});
+
+export function ScopeLabelsProvider({
+  value,
+  children,
+}: {
+  value: Record<VisibilityScope, string>;
+  children: ReactNode;
+}) {
+  return <ScopeLabelsContext.Provider value={value}>{children}</ScopeLabelsContext.Provider>;
+}
+
+export function useScopeLabels(): Record<VisibilityScope, string> {
+  return useContext(ScopeLabelsContext);
+}
+
 export function ScopeBadge({ scope }: { scope: VisibilityScope }) {
+  const labels = useScopeLabels();
   const isShared = scope === 'bendras';
   return (
     <span
@@ -12,7 +33,7 @@ export function ScopeBadge({ scope }: { scope: VisibilityScope }) {
       }}
     >
       {isShared ? <Users className="w-3 h-3" /> : <User className="w-3 h-3" />}
-      {isShared ? 'Bendras' : 'Tik aš'}
+      {isShared ? labels.bendras : labels.as}
     </span>
   );
 }
@@ -26,6 +47,7 @@ export function ScopeSelector({
   onChange: (scope: VisibilityScope) => void;
   compact?: boolean;
 }) {
+  const labels = useScopeLabels();
   return (
     <div
       className="inline-flex rounded-xl p-0.5 border"
@@ -45,7 +67,7 @@ export function ScopeSelector({
         }}
       >
         <User className="w-3.5 h-3.5" />
-        Tik aš
+        {labels.as}
       </button>
       <button
         type="button"
@@ -59,7 +81,7 @@ export function ScopeSelector({
         }}
       >
         <Users className="w-3.5 h-3.5" />
-        Bendras
+        {labels.bendras}
       </button>
     </div>
   );
@@ -74,10 +96,11 @@ export function ScopeFilterTabs({
   value: ScopeFilter;
   onChange: (next: ScopeFilter) => void;
 }) {
+  const labels = useScopeLabels();
   const options: { id: ScopeFilter; label: string }[] = [
     { id: 'visi', label: 'Visi' },
-    { id: 'as', label: 'Tik aš' },
-    { id: 'bendras', label: 'Bendras' },
+    { id: 'as', label: labels.as },
+    { id: 'bendras', label: labels.bendras },
   ];
   return (
     <div
