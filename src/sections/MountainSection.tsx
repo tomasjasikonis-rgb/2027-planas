@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowUpRight,
   CalendarDays,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AppData, MountainPlan, PersonRole, QuarterCamp, VisibilityScope, YearSpanEvent, YearSpanKind } from '../types';
 import {
+  addDays,
   formatLithuanianDate,
   formatShortLithuanianDate,
   getAll2027Dates,
@@ -43,6 +45,18 @@ interface MountainSectionProps {
 }
 
 type GridFilter = 'visos' | 'aktyvios' | 'poilsis' | 'nuotaika' | 'energija' | 'fokusai';
+
+interface DragEventState {
+  eventId: string;
+  mode: 'move' | 'resize-start' | 'resize-end';
+  startClientX: number;
+  dayWidth: number;
+  origStart: string;
+  origEnd: string;
+  previewStart: string;
+  previewEnd: string;
+  moved: boolean;
+}
 
 const SPAN_KIND_META: Record<YearSpanKind, { label: string; icon: typeof MapPin; bg: string; border: string; text: string }> = {
   kelione: { label: 'Kelionė', icon: MapPin, bg: 'color-mix(in srgb, var(--accent) 24%, var(--surface))', border: 'var(--accent)', text: 'var(--text)' },
@@ -73,14 +87,20 @@ function layoutMonthSegments(events: YearSpanEvent[], month: number) {
       event: ev,
       startDay: parseDateKey(ev.startDate < mStart ? mStart : ev.startDate).day,
       endDay: parseDateKey(ev.endDate > mEnd ? mEnd : ev.endDate).day,
+      startsBeforeMonth: ev.startDate < mStart,
+      endsAfterMonth: ev.endDate > mEnd,
     }))
     .sort((a, b) => a.startDay - b.startDay || b.endDay - a.endDay);
 
   const lanesEnd: number[] = [];
   return overlapping.map((seg) => {
     let lane = lanesEnd.findIndex((endDay) => endDay < seg.startDay);
-    if (lane === -1) { lane = lanesEnd.length; lanesEnd.push(seg.endDay); }
-    else lanesEnd[lane] = seg.endDay;
+    if (lane === -1) {
+      lane = lanesEnd.length;
+      lanesEnd.push(seg.endDay);
+    } else {
+      lanesEnd[lane] = seg.endDay;
+    }
     return { ...seg, lane };
   });
 }
@@ -98,6 +118,7 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
   const [quarterFilter, setQuarterFilter] = useState<0 | 1 | 2 | 3 | 4>(0);
   const [kindFilter, setKindFilter] = useState<YearSpanKind | 'visi'>('visi');
   const [selectedGridDate, setSelectedGridDate] = useState<string>('2027-03-18');
+  const [dragEvent, setDragEvent] = useState<DragEventState | null>(null);
 
   const [eventModalOpen, setEventModalOpen] = useState(false);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
@@ -106,6 +127,15 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
   const [evEnd, setEvEnd] = useState('2027-04-19');
   const [evKind, setEvKind] = useState<YearSpanKind>('kelione');
   const [evScope, setEvScope] = useState<VisibilityScope>('bendras');
+
+  useEffect(() => {
+    if (!eventModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEventModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [eventModalOpen]);
 
   const activeMountain = goalMode === 'bendras' ? data.mountain.shared : data.mountain.personalByPerson[role];
   const mountainStats = getMountainStats(activeMountain);
@@ -135,11 +165,23 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
   };
 
   const openNewEventModal = (presetDate?: string) => {
-    setEditingEventId(null); setEvTitle(''); setEvStart(presetDate ?? selectedGridDate); setEvEnd(presetDate ?? selectedGridDate); setEvKind('kelione'); setEvScope('bendras'); setEventModalOpen(true);
+    setEditingEventId(null);
+    setEvTitle('');
+    setEvStart(presetDate ?? selectedGridDate);
+    setEvEnd(presetDate ?? selectedGridDate);
+    setEvKind('kelione');
+    setEvScope('bendras');
+    setEventModalOpen(true);
   };
 
   const openEditEventModal = (ev: YearSpanEvent) => {
-    setEditingEventId(ev.id); setEvTitle(ev.title); setEvStart(ev.startDate); setEvEnd(ev.endDate); setEvKind(ev.kind); setEvScope(ev.scope); setEventModalOpen(true);
+    setEditingEventId(ev.id);
+    setEvTitle(ev.title);
+    setEvStart(ev.startDate);
+    setEvEnd(ev.endDate);
+    setEvKind(ev.kind);
+    setEvScope(ev.scope);
+    setEventModalOpen(true);
   };
 
   const handleSaveYearEvent = (e: React.FormEvent) => {
@@ -148,19 +190,116 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
     const safeStart = evStart <= evEnd ? evStart : evEnd;
     const safeEnd = evEnd >= evStart ? evEnd : evStart;
     if (editingEventId) {
-      onUpdateData((prev) => ({ ...prev, yearEvents: prev.yearEvents.map((ev) => (ev.id === editingEventId ? { ...ev, title: evTitle.trim(), startDate: safeStart, endDate: safeEnd, kind: evKind, scope: evScope } : ev)) }));
+      onUpdateData((prev) => ({
+        ...prev,
+        yearEvents: prev.yearEvents.map((ev) =>
+          ev.id === editingEventId ? { ...ev, title: evTitle.trim(), startDate: safeStart, endDate: safeEnd, kind: evKind, scope: evScope } : ev
+        ),
+      }));
     } else {
-      onUpdateData((prev) => ({ ...prev, yearEvents: [...prev.yearEvents, { id: createId('ye'), title: evTitle.trim(), startDate: safeStart, endDate: safeEnd, kind: evKind, scope: evScope, owner: role }] }));
+      onUpdateData((prev) => ({
+        ...prev,
+        yearEvents: [...prev.yearEvents, { id: createId('ye'), title: evTitle.trim(), startDate: safeStart, endDate: safeEnd, kind: evKind, scope: evScope, owner: role }],
+      }));
     }
     setEventModalOpen(false);
   };
 
+  // Tiesioginis 365 d. įvykių juostų tempimas ir kraštų keitimas pele/pirštu
+  const startEventDrag = (e: React.PointerEvent<HTMLElement>, ev: YearSpanEvent, mode: DragEventState['mode']) => {
+    e.stopPropagation();
+    const gridEl = e.currentTarget.closest('[data-month-grid]') as HTMLElement | null;
+    if (!gridEl) return;
+    const gridWidth = gridEl.getBoundingClientRect().width;
+    if (gridWidth <= 0) return;
+
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragEvent({
+      eventId: ev.id,
+      mode,
+      startClientX: e.clientX,
+      dayWidth: gridWidth / 31,
+      origStart: ev.startDate,
+      origEnd: ev.endDate,
+      previewStart: ev.startDate,
+      previewEnd: ev.endDate,
+      moved: false,
+    });
+  };
+
+  const moveEventDrag = (e: React.PointerEvent<HTMLElement>) => {
+    if (!dragEvent) return;
+    const dx = e.clientX - dragEvent.startClientX;
+    const deltaDays = Math.round(dx / dragEvent.dayWidth);
+    const hasMoved = dragEvent.moved || Math.abs(dx) > 5;
+
+    let nextStart = dragEvent.origStart;
+    let nextEnd = dragEvent.origEnd;
+
+    if (dragEvent.mode === 'move') {
+      if (deltaDays !== 0) {
+        const candidateStart = addDays(dragEvent.origStart, deltaDays);
+        const candidateEnd = addDays(dragEvent.origEnd, deltaDays);
+        if (candidateStart <= candidateEnd) {
+          nextStart = candidateStart;
+          nextEnd = candidateEnd;
+        }
+      }
+    } else if (dragEvent.mode === 'resize-start') {
+      const candidate = addDays(dragEvent.origStart, deltaDays);
+      nextStart = candidate <= dragEvent.origEnd ? candidate : dragEvent.origEnd;
+    } else if (dragEvent.mode === 'resize-end') {
+      const candidate = addDays(dragEvent.origEnd, deltaDays);
+      nextEnd = candidate >= dragEvent.origStart ? candidate : dragEvent.origStart;
+    }
+
+    setDragEvent((prev) =>
+      prev ? { ...prev, previewStart: nextStart, previewEnd: nextEnd, moved: hasMoved } : null
+    );
+  };
+
+  const endEventDrag = (e: React.PointerEvent<HTMLElement>, ev: YearSpanEvent) => {
+    if (!dragEvent) return;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore if already released
+    }
+    const { eventId, previewStart, previewEnd, origStart, origEnd, moved } = dragEvent;
+    setDragEvent(null);
+
+    if (!moved) {
+      openEditEventModal(ev);
+      return;
+    }
+    if (previewStart !== origStart || previewEnd !== origEnd) {
+      onUpdateData((prev) => ({
+        ...prev,
+        yearEvents: prev.yearEvents.map((item) =>
+          item.id === eventId ? { ...item, startDate: previewStart, endDate: previewEnd } : item
+        ),
+      }));
+    }
+  };
+
   const all2027Dates = useMemo(() => getAll2027Dates(), []);
   const settings = data.trackerSettings[role];
-  const visibleYearEvents = useMemo(() => (data.yearEvents ?? []).filter((ev) => (ev.scope === 'bendras' || ev.owner === role) && (kindFilter === 'visi' || ev.kind === kindFilter)), [data.yearEvents, kindFilter, role]);
+
+  // Rodomi įvykiai su tiesiogine tempimo peržiūra
+  const visibleYearEvents = useMemo(() => {
+    return (data.yearEvents ?? [])
+      .filter((ev) => (ev.scope === 'bendras' || ev.owner === role) && (kindFilter === 'visi' || ev.kind === kindFilter))
+      .map((ev) =>
+        dragEvent && dragEvent.eventId === ev.id
+          ? { ...ev, startDate: dragEvent.previewStart, endDate: dragEvent.previewEnd }
+          : ev
+      );
+  }, [data.yearEvents, dragEvent, kindFilter, role]);
 
   const yearStats = useMemo(() => {
-    let activeCount = 0; let restCount = 0; let highMoodCount = 0;
+    let activeCount = 0;
+    let restCount = 0;
+    let highMoodCount = 0;
     for (const dk of all2027Dates) {
       const rec = data.days[dk];
       const log = rec?.byPerson[role];
@@ -175,7 +314,9 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
   const monthSummaries = useMemo(() => {
     const out: Record<number, { active: number; rest: number; pct: number | null }> = {};
     for (let m = 1; m <= 12; m++) {
-      let active = 0; let rest = 0; let logged = 0;
+      let active = 0;
+      let rest = 0;
+      let logged = 0;
       for (let d = 1; d <= getDaysInMonth(m); d++) {
         const rec = data.days[toDateKey(YEAR, m, d)];
         const log = rec?.byPerson[role];
@@ -194,19 +335,45 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
   const selectedDayLog = data.days[selectedGridDate]?.byPerson[role];
 
   return (
-    <div className="space-y-7 animate-fade-in">
+    <div className="space-y-7">
       <section className="card overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
           <div className="lg:col-span-5 p-6 sm:p-7 flex flex-col justify-between gap-5 lg:border-r" style={{ borderColor: 'var(--border)' }}>
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[11px] uppercase tracking-[0.22em] font-semibold" style={{ color: 'var(--text-subtle)' }}>Gyvenimo planuotuvas</span>
+                <span className="text-[11px] uppercase tracking-[0.22em] font-semibold" style={{ color: 'var(--text-subtle)' }}>
+                  Gyvenimo planuotuvas
+                </span>
                 <div className="inline-flex rounded-lg p-0.5 border" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)' }}>
-                  <button type="button" onClick={() => { setGoalMode('asmeninis'); setEditingSummit(false); }} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer" style={{ backgroundColor: goalMode === 'asmeninis' ? 'var(--accent)' : 'transparent', color: goalMode === 'asmeninis' ? 'var(--accent-contrast)' : 'var(--text-muted)' }}>
-                    <User className="w-3.5 h-3.5" />{getRoleDisplayName(data, role)}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGoalMode('asmeninis');
+                      setEditingSummit(false);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors"
+                    style={{
+                      backgroundColor: goalMode === 'asmeninis' ? 'var(--accent)' : 'transparent',
+                      color: goalMode === 'asmeninis' ? 'var(--accent-contrast)' : 'var(--text-muted)',
+                    }}
+                  >
+                    <User className="w-3.5 h-3.5" />
+                    {getRoleDisplayName(data, role)}
                   </button>
-                  <button type="button" onClick={() => { setGoalMode('bendras'); setEditingSummit(false); }} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer" style={{ backgroundColor: goalMode === 'bendras' ? 'var(--shared)' : 'transparent', color: goalMode === 'bendras' ? '#0a0f18' : 'var(--text-muted)' }}>
-                    <Users className="w-3.5 h-3.5" />Bendras
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGoalMode('bendras');
+                      setEditingSummit(false);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors"
+                    style={{
+                      backgroundColor: goalMode === 'bendras' ? 'var(--shared)' : 'transparent',
+                      color: goalMode === 'bendras' ? '#0a0f18' : 'var(--text-muted)',
+                    }}
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    Bendras
                   </button>
                 </div>
               </div>
@@ -219,35 +386,74 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
                   <input type="text" value={summitTitleDraft} onChange={(e) => setSummitTitleDraft(e.target.value)} className="input-field font-serif-display text-xl font-semibold" />
                   <textarea rows={2} value={summitNoteDraft} onChange={(e) => setSummitNoteDraft(e.target.value)} className="input-field text-xs resize-none" />
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => { updateActiveMountain((prev) => ({ ...prev, summitTitle: summitTitleDraft.trim() || prev.summitTitle, summitNote: summitNoteDraft.trim() })); setEditingSummit(false); }} className="btn-primary text-xs">Išsaugoti</button>
-                    <button type="button" onClick={() => setEditingSummit(false)} className="btn-ghost text-xs">Atšaukti</button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateActiveMountain((prev) => ({
+                          ...prev,
+                          summitTitle: summitTitleDraft.trim() || prev.summitTitle,
+                          summitNote: summitNoteDraft.trim(),
+                        }));
+                        setEditingSummit(false);
+                      }}
+                      className="btn-primary text-xs"
+                    >
+                      Išsaugoti
+                    </button>
+                    <button type="button" onClick={() => setEditingSummit(false)} className="btn-ghost text-xs">
+                      Atšaukti
+                    </button>
                   </div>
                 </div>
               ) : (
                 <div className="space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="text-base sm:text-lg font-semibold leading-snug">{activeMountain.summitTitle}</h3>
-                    <button type="button" onClick={() => { setSummitTitleDraft(activeMountain.summitTitle); setSummitNoteDraft(activeMountain.summitNote); setEditingSummit(true); }} className="p-1.5 rounded-lg border opacity-70 hover:opacity-100 cursor-pointer shrink-0" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSummitTitleDraft(activeMountain.summitTitle);
+                        setSummitNoteDraft(activeMountain.summitNote);
+                        setEditingSummit(true);
+                      }}
+                      className="p-1.5 rounded-lg border opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+                      style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                    >
                       <Edit3 className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  {activeMountain.summitNote && <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>{activeMountain.summitNote}</p>}
+                  {activeMountain.summitNote && (
+                    <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                      {activeMountain.summitNote}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
             <div className="space-y-2 pt-2">
               <div className="flex items-center justify-between text-xs tabular-nums">
                 <span style={{ color: 'var(--text-muted)' }}>Kelionė į viršūnę</span>
-                <span className="font-semibold"><span style={{ color: accentVar }}>{mountainStats.done}</span> / {mountainStats.total} žingsnių ({mountainStats.pct}%)</span>
+                <span className="font-semibold">
+                  <span style={{ color: accentVar }}>{mountainStats.done}</span> / {mountainStats.total} žingsnių ({mountainStats.pct}%)
+                </span>
               </div>
               <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--surface-hover)' }}>
-                <div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.max(2, mountainStats.pct)}%`, backgroundColor: accentVar, boxShadow: `0 0 14px ${accentVar}` }} />
+                <div
+                  className="h-full rounded-full transition-all duration-700 ease-out"
+                  style={{ width: `${Math.max(2, mountainStats.pct)}%`, backgroundColor: accentVar, boxShadow: `0 0 14px ${accentVar}` }}
+                />
               </div>
             </div>
           </div>
 
           <div className="lg:col-span-7 flex items-end justify-center pt-3 px-2" style={{ backgroundColor: 'var(--wire-fill)' }}>
-            <TopographicMountain camps={activeMountain.camps} selectedQuarter={selectedQuarter} onSelectQuarter={setSelectedQuarter} overallProgress={mountainStats.pct} accentVar={accentVar} />
+            <TopographicMountain
+              camps={activeMountain.camps}
+              selectedQuarter={selectedQuarter}
+              onSelectQuarter={setSelectedQuarter}
+              overallProgress={mountainStats.pct}
+              accentVar={accentVar}
+            />
           </div>
         </div>
 
@@ -257,39 +463,97 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
               const pct = getCampProgress(camp);
               const active = selectedQuarter === camp.quarter;
               return (
-                <button key={camp.quarter} type="button" onClick={() => setSelectedQuarter(camp.quarter)} className="p-3.5 rounded-xl border text-left cursor-pointer" style={{ backgroundColor: active ? (goalMode === 'bendras' ? 'var(--shared-soft)' : 'var(--accent-soft)') : 'var(--bg-elevated)', borderColor: active ? accentVar : 'var(--border)' }}>
+                <button
+                  key={camp.quarter}
+                  type="button"
+                  onClick={() => setSelectedQuarter(camp.quarter)}
+                  className="p-3.5 rounded-xl border text-left cursor-pointer card-interactive"
+                  style={{
+                    backgroundColor: active ? (goalMode === 'bendras' ? 'var(--shared-soft)' : 'var(--accent-soft)') : 'var(--bg-elevated)',
+                    borderColor: active ? accentVar : 'var(--border)',
+                  }}
+                >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-subtle)' }}>{camp.periodLabel}</span>
-                    <span className="text-xs font-bold tabular-nums" style={{ color: accentVar }}>{pct}%</span>
+                    <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-subtle)' }}>
+                      {camp.periodLabel}
+                    </span>
+                    <span className="text-xs font-bold tabular-nums" style={{ color: accentVar }}>
+                      {pct}%
+                    </span>
                   </div>
                   <p className="text-sm font-semibold mt-1 leading-snug">{camp.campName}</p>
                   <div className="h-1 rounded-full mt-2.5 overflow-hidden" style={{ backgroundColor: 'var(--border)' }}>
-                    <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: accentVar }} />
+                    <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, backgroundColor: accentVar }} />
                   </div>
                 </button>
               );
             })}
           </div>
 
-          <div className="card-soft p-4 sm:p-5 space-y-4">
+          <div key={`camp-${selectedQuarter}-${goalMode}`} className="card-soft p-4 sm:p-5 space-y-4 animate-fade-in">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <input type="text" value={activeCamp.campName} onChange={(e) => updateActiveCamp((c) => ({ ...c, campName: e.target.value }))} className="input-field font-semibold" />
-              <input type="text" value={activeCamp.intention} onChange={(e) => updateActiveCamp((c) => ({ ...c, intention: e.target.value }))} placeholder="Ketvirčio intencija..." className="input-field" />
+              <input
+                type="text"
+                value={activeCamp.campName}
+                onChange={(e) => updateActiveCamp((c) => ({ ...c, campName: e.target.value }))}
+                className="input-field font-semibold"
+              />
+              <input
+                type="text"
+                value={activeCamp.intention}
+                onChange={(e) => updateActiveCamp((c) => ({ ...c, intention: e.target.value }))}
+                placeholder="Ketvirčio intencija..."
+                className="input-field"
+              />
             </div>
             <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
               {activeCamp.milestones.map((ms) => (
-                <li key={ms.id} className="flex items-center gap-2.5 p-2.5 rounded-lg border" style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}>
-                  <button type="button" onClick={() => updateActiveCamp((c) => ({ ...c, milestones: c.milestones.map((m) => (m.id === ms.id ? { ...m, done: !m.done } : m)) }))} className="w-4.5 h-4.5 rounded border flex items-center justify-center shrink-0 cursor-pointer" style={{ backgroundColor: ms.done ? accentVar : 'transparent', borderColor: ms.done ? accentVar : 'var(--border-strong)', color: goalMode === 'bendras' ? '#0a0f18' : 'var(--accent-contrast)' }}>
+                <li
+                  key={ms.id}
+                  className="flex items-center gap-2.5 p-2.5 rounded-lg border transition-colors"
+                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateActiveCamp((c) => ({
+                        ...c,
+                        milestones: c.milestones.map((m) => (m.id === ms.id ? { ...m, done: !m.done } : m)),
+                      }))
+                    }
+                    className="w-4.5 h-4.5 rounded border flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                    style={{
+                      backgroundColor: ms.done ? accentVar : 'transparent',
+                      borderColor: ms.done ? accentVar : 'var(--border-strong)',
+                      color: goalMode === 'bendras' ? '#0a0f18' : 'var(--accent-contrast)',
+                    }}
+                  >
                     {ms.done && <Check className="w-3 h-3" />}
                   </button>
                   <span className={`flex-1 text-xs sm:text-sm ${ms.done ? 'line-through opacity-60' : ''}`}>{ms.text}</span>
-                  <button type="button" onClick={() => updateActiveCamp((c) => ({ ...c, milestones: c.milestones.filter((m) => m.id !== ms.id) }))} className="p-1 opacity-60 hover:opacity-100 cursor-pointer" style={{ color: 'var(--danger)' }}><Trash2 className="w-3.5 h-3.5" /></button>
+                  <button
+                    type="button"
+                    onClick={() => updateActiveCamp((c) => ({ ...c, milestones: c.milestones.filter((m) => m.id !== ms.id) }))}
+                    className="p-1 opacity-60 hover:opacity-100 cursor-pointer"
+                    style={{ color: 'var(--danger)' }}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </li>
               ))}
             </ul>
             <form onSubmit={handleAddMilestone} className="flex gap-2">
-              <input type="text" value={newMilestoneText} onChange={(e) => setNewMilestoneText(e.target.value)} placeholder="Pridėti ketvirčio žingsnį..." className="input-field" />
-              <button type="submit" disabled={!newMilestoneText.trim()} className="btn-primary shrink-0"><Plus className="w-4 h-4" />Pridėti</button>
+              <input
+                type="text"
+                value={newMilestoneText}
+                onChange={(e) => setNewMilestoneText(e.target.value)}
+                placeholder="Pridėti ketvirčio žingsnį..."
+                className="input-field"
+              />
+              <button type="submit" disabled={!newMilestoneText.trim()} className="btn-primary shrink-0">
+                <Plus className="w-4 h-4" />
+                Pridėti
+              </button>
             </form>
           </div>
         </div>
@@ -301,37 +565,112 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
             <div>
               <h3 className="font-serif-display text-3xl sm:text-4xl font-semibold leading-none">Metų apžvalga · 365 dienos</h3>
               <p className="text-xs mt-1.5" style={{ color: 'var(--text-muted)' }}>
-                Aktyvios dienos: <strong style={{ color: 'var(--text)' }}>{yearStats.activeCount}</strong> · Poilsio dienos: <strong style={{ color: 'var(--rest)' }}>{yearStats.restCount}</strong> · Šviesi nuotaika (4–5): <strong style={{ color: 'var(--accent)' }}>{yearStats.highMoodCount}</strong>
+                Aktyvios dienos: <strong style={{ color: 'var(--text)' }}>{yearStats.activeCount}</strong> · Poilsio dienos:{' '}
+                <strong style={{ color: 'var(--rest)' }}>{yearStats.restCount}</strong> · Šviesi nuotaika (4–5):{' '}
+                <strong style={{ color: 'var(--accent)' }}>{yearStats.highMoodCount}</strong>
               </p>
+              {matrixView === 'juosta' && (
+                <p className="text-[11px] mt-1" style={{ color: 'var(--text-subtle)' }}>
+                  {dragEvent
+                    ? `Perkeliama: ${formatShortLithuanianDate(dragEvent.previewStart)} – ${formatShortLithuanianDate(dragEvent.previewEnd)}`
+                    : 'Patarimas: įvykių juostas galima tempti kairėn / dešinėn arba ištempti už jų kraštų.'}
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-lg p-0.5 border" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)' }}>
-                <button type="button" onClick={() => setMatrixView('juosta')} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer" style={{ backgroundColor: matrixView === 'juosta' ? 'var(--surface-hover)' : 'transparent', color: matrixView === 'juosta' ? 'var(--text)' : 'var(--text-muted)' }}><Rows3 className="w-3.5 h-3.5" />Laiko juosta</button>
-                <button type="button" onClick={() => setMatrixView('tinklelis')} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer" style={{ backgroundColor: matrixView === 'tinklelis' ? 'var(--surface-hover)' : 'transparent', color: matrixView === 'tinklelis' ? 'var(--text)' : 'var(--text-muted)' }}><Grid3X3 className="w-3.5 h-3.5" />Ritmo tinklelis</button>
+                <button
+                  type="button"
+                  onClick={() => setMatrixView('juosta')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: matrixView === 'juosta' ? 'var(--surface-hover)' : 'transparent',
+                    color: matrixView === 'juosta' ? 'var(--text)' : 'var(--text-muted)',
+                  }}
+                >
+                  <Rows3 className="w-3.5 h-3.5" />
+                  Laiko juosta
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMatrixView('tinklelis')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: matrixView === 'tinklelis' ? 'var(--surface-hover)' : 'transparent',
+                    color: matrixView === 'tinklelis' ? 'var(--text)' : 'var(--text-muted)',
+                  }}
+                >
+                  <Grid3X3 className="w-3.5 h-3.5" />
+                  Ritmo tinklelis
+                </button>
               </div>
-              <button type="button" onClick={() => openNewEventModal()} className="btn-primary text-xs"><Plus className="w-4 h-4" />Pridėti įvykį</button>
+              <button type="button" onClick={() => openNewEventModal()} className="btn-primary text-xs">
+                <Plus className="w-4 h-4" />
+                Pridėti įvykį
+              </button>
             </div>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             {matrixView === 'juosta' ? (
               <div className="flex flex-wrap items-center gap-1.5">
-                <button type="button" onClick={() => setKindFilter('visi')} className="px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer" style={{ backgroundColor: kindFilter === 'visi' ? 'var(--surface-hover)' : 'transparent', borderColor: kindFilter === 'visi' ? 'var(--border-strong)' : 'var(--border)', color: kindFilter === 'visi' ? 'var(--text)' : 'var(--text-muted)' }}>Visi įvykiai</button>
+                <button
+                  type="button"
+                  onClick={() => setKindFilter('visi')}
+                  className="px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer"
+                  style={{
+                    backgroundColor: kindFilter === 'visi' ? 'var(--surface-hover)' : 'transparent',
+                    borderColor: kindFilter === 'visi' ? 'var(--border-strong)' : 'var(--border)',
+                    color: kindFilter === 'visi' ? 'var(--text)' : 'var(--text-muted)',
+                  }}
+                >
+                  Visi įvykiai
+                </button>
                 {(Object.keys(SPAN_KIND_META) as YearSpanKind[]).map((k) => {
                   const meta = SPAN_KIND_META[k];
                   const Icon = meta.icon;
                   const active = kindFilter === k;
                   return (
-                    <button key={k} type="button" onClick={() => setKindFilter(active ? 'visi' : k)} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer" style={{ backgroundColor: active ? meta.bg : 'transparent', borderColor: active ? meta.border : 'var(--border)', color: active ? 'var(--text)' : 'var(--text-muted)' }}>
-                      <Icon className="w-3 h-3" style={{ color: meta.border }} />{meta.label}
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setKindFilter(active ? 'visi' : k)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer"
+                      style={{
+                        backgroundColor: active ? meta.bg : 'transparent',
+                        borderColor: active ? meta.border : 'var(--border)',
+                        color: active ? 'var(--text)' : 'var(--text-muted)',
+                      }}
+                    >
+                      <Icon className="w-3 h-3" style={{ color: meta.border }} />
+                      {meta.label}
                     </button>
                   );
                 })}
               </div>
             ) : (
               <div className="flex flex-wrap gap-1.5">
-                {([{ id: 'visos', label: 'Visos dienos' }, { id: 'aktyvios', label: 'Aktyvios' }, { id: 'poilsis', label: 'Poilsio dienos' }, { id: 'nuotaika', label: 'Nuotaika 4–5' }, { id: 'energija', label: 'Energija 4–5' }, { id: 'fokusai', label: 'Atlikti fokusai' }] as { id: GridFilter; label: string }[]).map((f) => (
-                  <button key={f.id} type="button" onClick={() => setGridFilter(f.id)} className="px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer" style={{ backgroundColor: gridFilter === f.id ? 'var(--accent)' : 'var(--bg-elevated)', borderColor: gridFilter === f.id ? 'var(--accent)' : 'var(--border)', color: gridFilter === f.id ? 'var(--accent-contrast)' : 'var(--text-muted)' }}>
+                {(
+                  [
+                    { id: 'visos', label: 'Visos dienos' },
+                    { id: 'aktyvios', label: 'Aktyvios' },
+                    { id: 'poilsis', label: 'Poilsio dienos' },
+                    { id: 'nuotaika', label: 'Nuotaika 4–5' },
+                    { id: 'energija', label: 'Energija 4–5' },
+                    { id: 'fokusai', label: 'Atlikti fokusai' },
+                  ] as { id: GridFilter; label: string }[]
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setGridFilter(f.id)}
+                    className="px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer"
+                    style={{
+                      backgroundColor: gridFilter === f.id ? 'var(--accent)' : 'var(--bg-elevated)',
+                      borderColor: gridFilter === f.id ? 'var(--accent)' : 'var(--border)',
+                      color: gridFilter === f.id ? 'var(--accent-contrast)' : 'var(--text-muted)',
+                    }}
+                  >
                     {f.label}
                   </button>
                 ))}
@@ -339,7 +678,17 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
             )}
             <div className="flex items-center gap-1 shrink-0">
               {([0, 1, 2, 3, 4] as const).map((q) => (
-                <button key={q} type="button" onClick={() => setQuarterFilter(q)} className="px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer" style={{ backgroundColor: quarterFilter === q ? 'var(--surface-hover)' : 'transparent', borderColor: quarterFilter === q ? 'var(--border-strong)' : 'var(--border)', color: quarterFilter === q ? 'var(--text)' : 'var(--text-muted)' }}>
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => setQuarterFilter(q)}
+                  className="px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer"
+                  style={{
+                    backgroundColor: quarterFilter === q ? 'var(--surface-hover)' : 'transparent',
+                    borderColor: quarterFilter === q ? 'var(--border-strong)' : 'var(--border)',
+                    color: quarterFilter === q ? 'var(--text)' : 'var(--text-muted)',
+                  }}
+                >
                   {q === 0 ? 'Visi' : `${['', 'I', 'II', 'III', 'IV'][q]} ketv.`}
                 </button>
               ))}
@@ -349,22 +698,33 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
 
         {matrixView === 'juosta' ? (
           <div className="overflow-x-auto">
-            <div className="min-w-[920px]">
+            <div className="min-w-[920px] select-none">
               {visibleMonths.map((month) => {
                 const dim = getDaysInMonth(month);
                 const segments = layoutMonthSegments(visibleYearEvents, month);
                 const maxLanes = segments.reduce((m, s) => Math.max(m, s.lane + 1), 0);
-                const rowMinHeight = 36 + Math.max(1, maxLanes) * 22;
+                const rowMinHeight = 36 + Math.max(1, maxLanes) * 23;
                 const summary = monthSummaries[month];
                 return (
                   <div key={month} className="flex items-stretch border-b" style={{ borderColor: 'var(--grid-line)', minHeight: `${rowMinHeight}px` }}>
-                    <div className="w-16 shrink-0 px-2.5 py-2 flex items-start border-r text-base font-serif-display font-semibold" style={{ borderColor: 'var(--grid-line)', backgroundColor: 'var(--bg-elevated)' }}>
+                    <div
+                      className="w-16 shrink-0 px-2.5 py-2 flex items-start border-r text-base font-serif-display font-semibold"
+                      style={{ borderColor: 'var(--grid-line)', backgroundColor: 'var(--bg-elevated)' }}
+                    >
                       {MONTHS_SHORT_LT[month - 1]}
                     </div>
-                    <div className="flex-1 relative grid" style={{ gridTemplateColumns: 'repeat(31, minmax(0, 1fr))' }}>
+                    <div data-month-grid className="flex-1 relative grid" style={{ gridTemplateColumns: 'repeat(31, minmax(0, 1fr))' }}>
                       {Array.from({ length: 31 }, (_, idx) => {
                         const dayNum = idx + 1;
-                        if (dayNum > dim) return <div key={dayNum} className="border-r" style={{ borderColor: 'var(--grid-line)', backgroundColor: 'color-mix(in srgb, var(--bg) 70%, transparent)' }} />;
+                        if (dayNum > dim) {
+                          return (
+                            <div
+                              key={dayNum}
+                              className="border-r"
+                              style={{ borderColor: 'var(--grid-line)', backgroundColor: 'color-mix(in srgb, var(--bg) 70%, transparent)' }}
+                            />
+                          );
+                        }
                         const dk = toDateKey(YEAR, month, dayNum);
                         const isWeekend = getMondayWeekdayIndex(dk) >= 5;
                         const rec = data.days[dk];
@@ -373,41 +733,115 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
                         const isActive = isDayActiveForPerson(rec, role, settings);
                         const isSelected = selectedGridDate === dk;
                         return (
-                          <button key={dk} type="button" onClick={() => setSelectedGridDate(dk)} className="relative border-r flex flex-col items-start justify-start pt-1 px-1 text-left cursor-pointer hover:bg-[var(--surface-hover)]" style={{ borderColor: 'var(--grid-line)', backgroundColor: isSelected ? 'var(--accent-soft)' : isWeekend ? 'var(--weekend-bg)' : 'transparent' }}>
-                            <span className="inline-flex items-center justify-center w-4.5 h-4.5 text-[10px] font-medium tabular-nums rounded-full" style={{ color: isRest ? 'var(--rest)' : isSelected ? 'var(--accent)' : 'var(--text-muted)', border: isRest ? '1.4px solid var(--rest)' : '1px solid transparent' }}>
+                          <button
+                            key={dk}
+                            type="button"
+                            onClick={() => setSelectedGridDate(dk)}
+                            className="relative border-r flex flex-col items-start justify-start pt-1 px-1 text-left cursor-pointer hover:bg-[var(--surface-hover)] transition-colors"
+                            style={{
+                              borderColor: 'var(--grid-line)',
+                              backgroundColor: isSelected ? 'var(--accent-soft)' : isWeekend ? 'var(--weekend-bg)' : 'transparent',
+                            }}
+                          >
+                            <span
+                              className="inline-flex items-center justify-center w-4.5 h-4.5 text-[10px] font-medium tabular-nums rounded-full"
+                              style={{
+                                color: isRest ? 'var(--rest)' : isSelected ? 'var(--accent)' : 'var(--text-muted)',
+                                border: isRest ? '1.4px solid var(--rest)' : '1px solid transparent',
+                              }}
+                            >
                               {dayNum}
                             </span>
-                            {isActive && !isRest && <span className="absolute top-1.5 right-1 w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--accent)', opacity: 0.8 }} />}
+                            {isActive && !isRest && (
+                              <span className="absolute top-1.5 right-1 w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--accent)', opacity: 0.8 }} />
+                            )}
                           </button>
                         );
                       })}
+
+                      {/* Tempiamos ir už kraštų ištempiamos metų įvykių juostos */}
                       <div className="pointer-events-none absolute inset-x-0 top-[28px] bottom-1">
                         {segments.map((seg) => {
                           const meta = SPAN_KIND_META[seg.event.kind];
                           const Icon = meta.icon;
+                          const isBeingDragged = dragEvent?.eventId === seg.event.id;
                           return (
-                            <button
+                            <div
                               key={`${seg.event.id}-${month}`}
-                              type="button"
-                              onClick={() => openEditEventModal(seg.event)}
-                              title={`${seg.event.title} (${formatShortLithuanianDate(seg.event.startDate)} – ${formatShortLithuanianDate(seg.event.endDate)})`}
-                              className="pointer-events-auto absolute h-[18px] px-1.5 rounded-[4px] border text-[10px] font-medium flex items-center gap-1 truncate cursor-pointer"
-                              style={{ left: `calc(${((seg.startDay - 1) / 31) * 100}% + 2px)`, width: `calc(${((seg.endDay - seg.startDay + 1) / 31) * 100}% - 4px)`, top: `${seg.lane * 21}px`, backgroundColor: meta.bg, borderColor: meta.border, color: meta.text }}
+                              onPointerDown={(e) => startEventDrag(e, seg.event, 'move')}
+                              onPointerMove={isBeingDragged && dragEvent.mode === 'move' ? moveEventDrag : undefined}
+                              onPointerUp={isBeingDragged && dragEvent.mode === 'move' ? (e) => endEventDrag(e, seg.event) : undefined}
+                              onPointerCancel={isBeingDragged && dragEvent.mode === 'move' ? (e) => endEventDrag(e, seg.event) : undefined}
+                              title={`${seg.event.title} (${formatShortLithuanianDate(seg.event.startDate)} – ${formatShortLithuanianDate(seg.event.endDate)}) · Tempkite arba spustelėkite redagavimui`}
+                              className={`pointer-events-auto group absolute h-[19px] rounded-[5px] border text-[10px] font-medium flex items-center gap-1 touch-none ${
+                                isBeingDragged
+                                  ? 'cursor-grabbing z-30 shadow-lg ring-1 ring-[var(--accent)]'
+                                  : 'cursor-grab hover:brightness-110 transition-[filter,box-shadow]'
+                              }`}
+                              style={{
+                                left: `calc(${((seg.startDay - 1) / 31) * 100}% + 2px)`,
+                                width: `calc(${((seg.endDay - seg.startDay + 1) / 31) * 100}% - 4px)`,
+                                top: `${seg.lane * 22}px`,
+                                backgroundColor: meta.bg,
+                                borderColor: meta.border,
+                                color: meta.text,
+                              }}
                             >
-                              <Icon className="w-2.5 h-2.5 shrink-0" style={{ color: meta.border }} />
-                              <span className="truncate">{seg.event.title}</span>
-                            </button>
+                              {/* Kairysis trukmės tempimo kraštas */}
+                              {!seg.startsBeforeMonth && (
+                                <span
+                                  onPointerDown={(e) => startEventDrag(e, seg.event, 'resize-start')}
+                                  onPointerMove={isBeingDragged && dragEvent.mode === 'resize-start' ? moveEventDrag : undefined}
+                                  onPointerUp={isBeingDragged && dragEvent.mode === 'resize-start' ? (e) => endEventDrag(e, seg.event) : undefined}
+                                  onPointerCancel={isBeingDragged && dragEvent.mode === 'resize-start' ? (e) => endEventDrag(e, seg.event) : undefined}
+                                  className="w-2 h-full shrink-0 cursor-ew-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                                  title="Keisti pradžios datą"
+                                >
+                                  <span className="w-[2px] h-2.5 rounded-full" style={{ backgroundColor: meta.border }} />
+                                </span>
+                              )}
+
+                              <span className={`flex-1 flex items-center gap-1 truncate ${seg.startsBeforeMonth ? 'pl-1.5' : ''} ${seg.endsAfterMonth ? 'pr-1.5' : ''}`}>
+                                <Icon className="w-2.5 h-2.5 shrink-0" style={{ color: meta.border }} />
+                                <span className="truncate">{seg.event.title}</span>
+                              </span>
+
+                              {/* Dešinysis trukmės tempimo kraštas */}
+                              {!seg.endsAfterMonth && (
+                                <span
+                                  onPointerDown={(e) => startEventDrag(e, seg.event, 'resize-end')}
+                                  onPointerMove={isBeingDragged && dragEvent.mode === 'resize-end' ? moveEventDrag : undefined}
+                                  onPointerUp={isBeingDragged && dragEvent.mode === 'resize-end' ? (e) => endEventDrag(e, seg.event) : undefined}
+                                  onPointerCancel={isBeingDragged && dragEvent.mode === 'resize-end' ? (e) => endEventDrag(e, seg.event) : undefined}
+                                  className="w-2 h-full shrink-0 cursor-ew-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                                  title="Keisti pabaigos datą"
+                                >
+                                  <span className="w-[2px] h-2.5 rounded-full" style={{ backgroundColor: meta.border }} />
+                                </span>
+                              )}
+                            </div>
                           );
                         })}
                       </div>
                     </div>
-                    <div className="w-16 shrink-0 px-2 py-2 flex flex-col items-end justify-center text-right tabular-nums" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                    <div
+                      className="w-16 shrink-0 px-2 py-2 flex flex-col items-end justify-center text-right tabular-nums"
+                      style={{ backgroundColor: 'var(--bg-elevated)' }}
+                    >
                       {summary.pct !== null ? (
                         <>
-                          <span className="text-xs font-bold" style={{ color: 'var(--accent)' }}>{summary.pct}%</span>
-                          <span className="text-[9.5px]" style={{ color: 'var(--text-subtle)' }}>{summary.active}a · {summary.rest}p</span>
+                          <span className="text-xs font-bold" style={{ color: 'var(--accent)' }}>
+                            {summary.pct}%
+                          </span>
+                          <span className="text-[9.5px]" style={{ color: 'var(--text-subtle)' }}>
+                            {summary.active}a · {summary.rest}p
+                          </span>
                         </>
-                      ) : <span className="text-[11px]" style={{ color: 'var(--text-subtle)' }}>—</span>}
+                      ) : (
+                        <span className="text-[11px]" style={{ color: 'var(--text-subtle)' }}>
+                          —
+                        </span>
+                      )}
                     </div>
                   </div>
                 );
@@ -418,7 +852,9 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
           <div className="p-5 sm:p-6 space-y-2.5 overflow-x-auto">
             {visibleMonths.map((month) => (
               <div key={month} className="flex items-center gap-2.5 min-w-[580px]">
-                <span className="w-10 text-xs font-semibold shrink-0" style={{ color: 'var(--text-muted)' }}>{MONTHS_SHORT_LT[month - 1]}</span>
+                <span className="w-10 text-xs font-semibold shrink-0" style={{ color: 'var(--text-muted)' }}>
+                  {MONTHS_SHORT_LT[month - 1]}
+                </span>
                 <div className="flex items-center gap-1">
                   {Array.from({ length: getDaysInMonth(month) }, (_, i) => {
                     const dk = toDateKey(YEAR, month, i + 1);
@@ -434,7 +870,18 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
                     else if (gridFilter === 'fokusai') matches = Boolean(log?.focuses.some((f) => f.done));
                     const bg = gridFilter !== 'visos' && !matches ? 'var(--surface-soft)' : isRest ? 'var(--rest)' : isActive ? 'var(--accent)' : 'var(--surface-soft)';
                     return (
-                      <button key={dk} type="button" onClick={() => setSelectedGridDate(dk)} className="w-4.5 h-4.5 rounded-[4px] cursor-pointer shrink-0" style={{ backgroundColor: bg, opacity: gridFilter !== 'visos' && !matches ? 0.3 : 1, border: !isRest && !isActive ? '1px solid var(--border)' : 'none', outline: selectedGridDate === dk ? '2px solid var(--text)' : 'none' }} />
+                      <button
+                        key={dk}
+                        type="button"
+                        onClick={() => setSelectedGridDate(dk)}
+                        className="w-4.5 h-4.5 rounded-[4px] cursor-pointer shrink-0 transition-transform hover:scale-115"
+                        style={{
+                          backgroundColor: bg,
+                          opacity: gridFilter !== 'visos' && !matches ? 0.3 : 1,
+                          border: !isRest && !isActive ? '1px solid var(--border)' : 'none',
+                          outline: selectedGridDate === dk ? '2px solid var(--text)' : 'none',
+                        }}
+                      />
                     );
                   })}
                 </div>
@@ -453,45 +900,86 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
                 </span>
               </div>
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                {selectedDayLog ? `Nuotaika: ${selectedDayLog.mood ?? '—'}/5 · Energija: ${selectedDayLog.energy ?? '—'}/5` : <span className="inline-flex items-center gap-1"><Sparkles className="w-3.5 h-3.5" /> Šiai dienai dar nėra įrašų.</span>}
+                {selectedDayLog ? (
+                  `Nuotaika: ${selectedDayLog.mood ?? '—'}/5 · Energija: ${selectedDayLog.energy ?? '—'}/5`
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5" /> Šiai dienai dar nėra įrašų.
+                  </span>
+                )}
               </p>
             </div>
-            <button type="button" onClick={() => onOpenDateInToday(selectedGridDate)} className="btn-primary text-xs shrink-0">Atverti Šiandienoje<ArrowUpRight className="w-4 h-4" /></button>
+            <button type="button" onClick={() => onOpenDateInToday(selectedGridDate)} className="btn-primary text-xs shrink-0">
+              Atverti Šiandienoje
+              <ArrowUpRight className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </section>
 
-      {eventModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(4, 5, 8, 0.78)', backdropFilter: 'blur(6px)' }} onClick={() => setEventModalOpen(false)}>
-          <form onSubmit={handleSaveYearEvent} onClick={(e) => e.stopPropagation()} className="card w-full max-w-md p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-serif-display text-2xl font-semibold">{editingEventId ? 'Redaguoti metų įvykį' : 'Naujas metų įvykis'}</h3>
-              <button type="button" onClick={() => setEventModalOpen(false)} className="p-1.5 rounded-lg cursor-pointer" style={{ color: 'var(--text-muted)' }}><X className="w-4 h-4" /></button>
-            </div>
-            <input type="text" value={evTitle} onChange={(e) => setEvTitle(e.target.value)} placeholder="Pavadinimas..." className="input-field" required autoFocus />
-            <div className="grid grid-cols-2 gap-3">
-              <input type="date" min="2027-01-01" max="2027-12-31" value={evStart} onChange={(e) => setEvStart(e.target.value)} className="input-field text-xs" />
-              <input type="date" min="2027-01-01" max="2027-12-31" value={evEnd} onChange={(e) => setEvEnd(e.target.value)} className="input-field text-xs" />
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {(Object.keys(SPAN_KIND_META) as YearSpanKind[]).map((k) => (
-                <button key={k} type="button" onClick={() => setEvKind(k)} className="px-2.5 py-1 rounded-lg border text-xs cursor-pointer" style={{ backgroundColor: evKind === k ? SPAN_KIND_META[k].bg : 'var(--bg-elevated)', borderColor: evKind === k ? SPAN_KIND_META[k].border : 'var(--border)' }}>
-                  {SPAN_KIND_META[k].label}
+      {eventModalOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 animate-fade-in"
+            style={{ backgroundColor: 'rgba(4, 5, 8, 0.82)', backdropFilter: 'blur(8px)' }}
+            onClick={() => setEventModalOpen(false)}
+          >
+            <form onSubmit={handleSaveYearEvent} onClick={(e) => e.stopPropagation()} className="card w-full max-w-md p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-serif-display text-2xl font-semibold">{editingEventId ? 'Redaguoti metų įvykį' : 'Naujas metų įvykis'}</h3>
+                <button type="button" onClick={() => setEventModalOpen(false)} className="p-1.5 rounded-lg cursor-pointer" style={{ color: 'var(--text-muted)' }} aria-label="Uždaryti">
+                  <X className="w-4 h-4" />
                 </button>
-              ))}
-            </div>
-            <div className="flex items-center justify-between pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
-              {editingEventId ? (
-                <button type="button" onClick={() => { onUpdateData((prev) => ({ ...prev, yearEvents: prev.yearEvents.filter((e) => e.id !== editingEventId) })); setEventModalOpen(false); }} className="btn-ghost text-xs" style={{ color: 'var(--danger)' }}><Trash2 className="w-3.5 h-3.5" />Ištrinti</button>
-              ) : <ScopeBadge scope={evScope} />}
-              <div className="flex items-center gap-2">
-                <ScopeSelector value={evScope} onChange={setEvScope} compact />
-                <button type="submit" className="btn-primary text-xs">Išsaugoti</button>
               </div>
-            </div>
-          </form>
-        </div>
-      )}
+              <input type="text" value={evTitle} onChange={(e) => setEvTitle(e.target.value)} placeholder="Pavadinimas..." className="input-field" required autoFocus />
+              <div className="grid grid-cols-2 gap-3">
+                <input type="date" min="2027-01-01" max="2027-12-31" value={evStart} onChange={(e) => setEvStart(e.target.value)} className="input-field text-xs" />
+                <input type="date" min="2027-01-01" max="2027-12-31" value={evEnd} onChange={(e) => setEvEnd(e.target.value)} className="input-field text-xs" />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(Object.keys(SPAN_KIND_META) as YearSpanKind[]).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setEvKind(k)}
+                    className="px-2.5 py-1 rounded-lg border text-xs cursor-pointer"
+                    style={{
+                      backgroundColor: evKind === k ? SPAN_KIND_META[k].bg : 'var(--bg-elevated)',
+                      borderColor: evKind === k ? SPAN_KIND_META[k].border : 'var(--border)',
+                    }}
+                  >
+                    {SPAN_KIND_META[k].label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center justify-between pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+                {editingEventId ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateData((prev) => ({ ...prev, yearEvents: prev.yearEvents.filter((e) => e.id !== editingEventId) }));
+                      setEventModalOpen(false);
+                    }}
+                    className="btn-ghost text-xs"
+                    style={{ color: 'var(--danger)' }}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Ištrinti
+                  </button>
+                ) : (
+                  <ScopeBadge scope={evScope} />
+                )}
+                <div className="flex items-center gap-2">
+                  <ScopeSelector value={evScope} onChange={setEvScope} compact />
+                  <button type="submit" className="btn-primary text-xs">
+                    Išsaugoti
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

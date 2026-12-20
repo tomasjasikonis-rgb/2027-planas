@@ -1,4 +1,4 @@
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import {
   CalendarDays,
   CalendarRange,
@@ -8,6 +8,8 @@ import {
   ListChecks,
   Mountain,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings2,
   Sun,
   Trash2,
@@ -16,6 +18,8 @@ import {
 } from 'lucide-react';
 import { AppData, NavSection, PersonRole, SyncStatus, ThemeId } from '../types';
 import { getRoleDisplayName, THEMES } from '../lib/storage';
+
+const SIDEBAR_STORAGE_KEY = 'aiskumo-metai-2027:sidebar-collapsed';
 
 // Vartotojo nurodyta logiška tvarka: Šiandiena -> Savaitės planas -> Mėnesio vaizdai -> Metų kalnas ir 365 d. -> Savęs atradimas -> Bendri sąrašai
 export const NAV_ITEMS: {
@@ -63,67 +67,122 @@ export function Layout({
 }: LayoutProps) {
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [confirmQuickClear, setConfirmQuickClear] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarCollapsed ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [sidebarCollapsed]);
 
   const currentThemeMeta = THEMES.find((t) => t.id === theme) ?? THEMES[0];
+  const toggleSidebar = () => setSidebarCollapsed((c) => !c);
 
   return (
     <div className="min-h-dvh flex flex-col lg:flex-row">
-      {/* Šoninė navigacija (kompiuteriui) – švari, be temų bloko apačioje */}
+      {/* Šoninė navigacija (kompiuteriui) – sutraukiama, be temų bloko apačioje */}
       <aside
-        className="hidden lg:flex lg:flex-col lg:w-72 lg:shrink-0 lg:sticky lg:top-0 lg:h-dvh border-r px-5 py-6 justify-between"
+        className={`hidden lg:flex lg:flex-col lg:shrink-0 lg:sticky lg:top-0 lg:h-dvh border-r py-5 justify-between transition-[width,padding] duration-300 ease-out ${
+          sidebarCollapsed ? 'lg:w-[76px] px-3' : 'lg:w-64 px-4'
+        }`}
         style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)' }}
       >
-        <div className="space-y-6 overflow-y-auto pr-1">
-          {/* Logotipas ir pavadinimas */}
-          <div className="flex items-center gap-3 px-1">
-            <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border"
+        <div className="space-y-5 overflow-y-auto overflow-x-hidden">
+          {/* Logotipas ir sutraukimo mygtukas */}
+          <div className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'justify-between gap-2 px-1'}`}>
+            <div className={`flex items-center gap-2.5 min-w-0 ${sidebarCollapsed ? 'justify-center' : ''}`}>
+              <button
+                type="button"
+                onClick={sidebarCollapsed ? toggleSidebar : () => onSelectSection('siandiena')}
+                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border cursor-pointer transition-transform duration-200 hover:scale-105"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--accent)',
+                }}
+                title={sidebarCollapsed ? 'Išskleisti meniu' : 'Aiškumo Metai 2027'}
+              >
+                <Mountain className="w-4.5 h-4.5" />
+              </button>
+              {!sidebarCollapsed && (
+                <div className="min-w-0">
+                  <h1 className="font-serif-display text-[22px] font-semibold leading-none flex items-baseline gap-0.5 truncate">
+                    Aiškumo Metai
+                    <span
+                      className="w-1.5 h-1.5 rounded-full inline-block shrink-0"
+                      style={{ backgroundColor: 'var(--accent)', boxShadow: '0 0 8px var(--accent)' }}
+                    />
+                  </h1>
+                  <p className="text-[10.5px] tracking-[0.2em] uppercase mt-1 truncate" style={{ color: 'var(--text-subtle)' }}>
+                    2027 · Ramus ritmas
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {!sidebarCollapsed && (
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                className="p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 hover:bg-[var(--surface-hover)]"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                title="Sutraukti meniu (daugiau vietos ekranui)"
+                aria-label="Sutraukti šoninį meniu"
+              >
+                <PanelLeftClose className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Rolės perjungiklis „Aš“ / „Partneris“ */}
+          {sidebarCollapsed ? (
+            <button
+              type="button"
+              onClick={() => onSelectRole(role === 'as' ? 'partneris' : 'as')}
+              className="w-full h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-colors"
               style={{
                 backgroundColor: 'var(--accent-soft)',
                 borderColor: 'var(--border-strong)',
                 color: 'var(--accent)',
               }}
+              title={`Dabar: ${getRoleDisplayName(data, role)} · Spustelėkite pakeisti`}
+              aria-label="Perjungti profilį"
             >
-              <Mountain className="w-4.5 h-4.5" />
+              {role === 'as' ? <User className="w-4 h-4" /> : <Users className="w-4 h-4" />}
+            </button>
+          ) : (
+            <div
+              className="p-1 rounded-2xl border grid grid-cols-2 gap-1"
+              style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)' }}
+            >
+              {(['as', 'partneris'] as PersonRole[]).map((r) => {
+                const active = role === r;
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => onSelectRole(r)}
+                    className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition-all cursor-pointer truncate"
+                    style={{
+                      backgroundColor: active ? 'var(--accent)' : 'transparent',
+                      color: active ? 'var(--accent-contrast)' : 'var(--text-muted)',
+                    }}
+                  >
+                    {r === 'as' ? <User className="w-3.5 h-3.5 shrink-0" /> : <Users className="w-3.5 h-3.5 shrink-0" />}
+                    <span className="truncate">{getRoleDisplayName(data, r)}</span>
+                  </button>
+                );
+              })}
             </div>
-            <div>
-              <h1 className="font-serif-display text-2xl font-semibold leading-none flex items-baseline gap-0.5">
-                Aiškumo Metai
-                <span
-                  className="w-1.5 h-1.5 rounded-full inline-block"
-                  style={{ backgroundColor: 'var(--accent)', boxShadow: '0 0 8px var(--accent)' }}
-                />
-              </h1>
-              <p className="text-[11px] tracking-[0.22em] uppercase mt-1" style={{ color: 'var(--text-subtle)' }}>
-                2027 · Ramus ritmas
-              </p>
-            </div>
-          </div>
-
-          {/* Rolės perjungiklis „Aš“ / „Partneris“ */}
-          <div
-            className="p-1 rounded-2xl border grid grid-cols-2 gap-1"
-            style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)' }}
-          >
-            {(['as', 'partneris'] as PersonRole[]).map((r) => {
-              const active = role === r;
-              return (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => onSelectRole(r)}
-                  className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition-all cursor-pointer truncate"
-                  style={{
-                    backgroundColor: active ? 'var(--accent)' : 'transparent',
-                    color: active ? 'var(--accent-contrast)' : 'var(--text-muted)',
-                  }}
-                >
-                  {r === 'as' ? <User className="w-3.5 h-3.5 shrink-0" /> : <Users className="w-3.5 h-3.5 shrink-0" />}
-                  <span className="truncate">{getRoleDisplayName(data, r)}</span>
-                </button>
-              );
-            })}
-          </div>
+          )}
 
           {/* 6 skiltys vartotojo nurodyta tvarka */}
           <nav className="space-y-1" aria-label="Pagrindinė navigacija">
@@ -135,7 +194,10 @@ export function Layout({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectSection(item.id)}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer text-left relative"
+                  title={item.label}
+                  className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-200 cursor-pointer relative ${
+                    sidebarCollapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2.5 text-left'
+                  }`}
                   style={{
                     backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
                     color: active ? 'var(--accent)' : 'var(--text-muted)',
@@ -149,19 +211,38 @@ export function Layout({
                     />
                   )}
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
+                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                 </button>
               );
             })}
           </nav>
         </div>
 
-        {/* Apatinė šoninės juostos dalis: tik sinchronizacijos ir nustatymų mygtukas (be temų bloko) */}
-        <div className="pt-4 border-t" style={{ borderColor: 'var(--border)' }}>
+        {/* Apatinė šoninės juostos dalis: sutraukimo/išskleidimo + sinchronizacijos mygtukai */}
+        <div className="pt-4 border-t space-y-2" style={{ borderColor: 'var(--border)' }}>
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              className="w-full h-10 flex items-center justify-center rounded-xl border transition-colors cursor-pointer hover:bg-[var(--surface-hover)]"
+              style={{
+                backgroundColor: 'var(--surface-soft)',
+                borderColor: 'var(--border)',
+                color: 'var(--text-muted)',
+              }}
+              title="Išskleisti meniu"
+              aria-label="Išskleisti šoninį meniu"
+            >
+              <PanelLeftOpen className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenSettings}
-            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl border text-xs font-medium transition-colors cursor-pointer"
+            title={syncStatus === 'synced' ? `Kambarys: ${roomCode}` : 'Vietinis režimas · Nustatymai'}
+            className={`w-full flex items-center rounded-2xl border text-xs font-medium transition-colors cursor-pointer hover:bg-[var(--surface-hover)] ${
+              sidebarCollapsed ? 'justify-center h-10' : 'justify-between gap-2 px-3.5 py-2.5'
+            }`}
             style={{
               backgroundColor: 'var(--surface-soft)',
               borderColor: 'var(--border)',
@@ -174,11 +255,13 @@ export function Layout({
               ) : (
                 <CloudOff className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
               )}
-              <span className="truncate">
-                {syncStatus === 'synced' ? `Kambarys: ${roomCode}` : 'Vietinis režimas'}
-              </span>
+              {!sidebarCollapsed && (
+                <span className="truncate">
+                  {syncStatus === 'synced' ? `Kambarys: ${roomCode}` : 'Vietinis režimas'}
+                </span>
+              )}
             </span>
-            <Settings2 className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
+            {!sidebarCollapsed && <Settings2 className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />}
           </button>
         </div>
       </aside>
@@ -212,7 +295,22 @@ export function Layout({
             </div>
           </div>
 
-          <div className="hidden lg:flex items-center gap-2.5 min-w-0">
+          <div className="hidden lg:flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
+              style={{
+                backgroundColor: 'var(--surface-soft)',
+                borderColor: 'var(--border)',
+                color: 'var(--text-muted)',
+              }}
+              title={sidebarCollapsed ? 'Išskleisti meniu' : 'Sutraukti meniu platesniam ekranui'}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} /> : <PanelLeftClose className="w-3.5 h-3.5" />}
+              <span>{sidebarCollapsed ? 'Išskleisti meniu' : 'Platesnis vaizdas'}</span>
+            </button>
+
             {data.isDemoData ? (
               <div
                 className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full border text-xs"
@@ -283,7 +381,7 @@ export function Layout({
               <button
                 type="button"
                 onClick={() => setThemeMenuOpen((o) => !o)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
                 style={{
                   backgroundColor: 'var(--surface-soft)',
                   borderColor: 'var(--border)',
@@ -343,7 +441,7 @@ export function Layout({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
               style={{
                 backgroundColor: 'var(--surface-soft)',
                 borderColor: 'var(--border)',
@@ -403,7 +501,11 @@ export function Layout({
           </div>
         )}
 
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 lg:pb-12">
+        <main
+          className={`flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 lg:pb-12 transition-[max-width] duration-300 ${
+            sidebarCollapsed ? 'max-w-[1440px]' : 'max-w-[1260px]'
+          }`}
+        >
           {children}
         </main>
       </div>

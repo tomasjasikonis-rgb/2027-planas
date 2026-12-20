@@ -62,24 +62,26 @@ export function App() {
         onOpenSettings={() => setSettingsOpen(true)}
         onClearDemoData={clearDemoData}
       >
-        {activeSection === 'siandiena' && (
-          <TodaySection data={data} role={role} selectedDate={selectedDate} onChangeDate={setSelectedDate} onUpdateData={updateData} />
-        )}
-        {activeSection === 'savaite' && (
-          <WeekSection data={data} role={role} selectedWeekKey={selectedWeekKey} onChangeWeekKey={setSelectedWeekKey} onUpdateData={updateData} />
-        )}
-        {activeSection === 'menesiai' && (
-          <MonthsSection data={data} role={role} selectedMonth={selectedMonth} onChangeMonth={setSelectedMonth} onUpdateData={updateData} onOpenDateInToday={handleOpenDateInToday} />
-        )}
-        {activeSection === 'metai' && (
-          <MountainSection data={data} role={role} onUpdateData={updateData} onOpenDateInToday={handleOpenDateInToday} />
-        )}
-        {activeSection === 'atradimas' && (
-          <DiscoverySection data={data} role={role} referenceDate={selectedDate} onUpdateData={updateData} />
-        )}
-        {activeSection === 'sarasai' && (
-          <ListsSection data={data} role={role} onUpdateData={updateData} />
-        )}
+        <div key={activeSection} className="animate-section-enter">
+          {activeSection === 'siandiena' && (
+            <TodaySection data={data} role={role} selectedDate={selectedDate} onChangeDate={setSelectedDate} onUpdateData={updateData} />
+          )}
+          {activeSection === 'savaite' && (
+            <WeekSection data={data} role={role} selectedWeekKey={selectedWeekKey} onChangeWeekKey={setSelectedWeekKey} onUpdateData={updateData} />
+          )}
+          {activeSection === 'menesiai' && (
+            <MonthsSection data={data} role={role} selectedMonth={selectedMonth} onChangeMonth={setSelectedMonth} onUpdateData={updateData} onOpenDateInToday={handleOpenDateInToday} />
+          )}
+          {activeSection === 'metai' && (
+            <MountainSection data={data} role={role} onUpdateData={updateData} onOpenDateInToday={handleOpenDateInToday} />
+          )}
+          {activeSection === 'atradimas' && (
+            <DiscoverySection data={data} role={role} referenceDate={selectedDate} onUpdateData={updateData} />
+          )}
+          {activeSection === 'sarasai' && (
+            <ListsSection data={data} role={role} onUpdateData={updateData} />
+          )}
+        </div>
       </Layout>
 
       <SyncSettingsModal

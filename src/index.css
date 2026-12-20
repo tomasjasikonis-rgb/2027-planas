@@ -169,11 +169,21 @@ body {
   border: 1px solid var(--border);
   border-radius: 1rem;
   box-shadow: var(--shadow);
-  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+  transition: border-color 220ms ease, background-color 220ms ease, box-shadow 260ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .card:hover {
-  border-color: color-mix(in srgb, var(--border-strong) 72%, var(--border));
+  border-color: color-mix(in srgb, var(--border-strong) 78%, var(--border));
+}
+
+.card-interactive {
+  transition: border-color 200ms ease, background-color 200ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+}
+
+.card-interactive:hover {
+  transform: translateY(-1.5px);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border-strong));
+  box-shadow: 0 12px 32px -14px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .card-soft {
@@ -285,22 +295,55 @@ body {
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
+  }
+}
+
+@keyframes sectionEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.996);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pageFlipNext {
+  from {
+    opacity: 0;
+    transform: translateX(22px) rotateY(-2.5deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pageFlipPrev {
+  from {
+    opacity: 0;
+    transform: translateX(-22px) rotateY(2.5deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
 @keyframes pulseGlow {
   0%, 100% {
-    opacity: 0.72;
+    opacity: 0.68;
     transform: scale(1);
   }
   50% {
     opacity: 1;
-    transform: scale(1.06);
+    transform: scale(1.07);
   }
 }
 
@@ -309,12 +352,129 @@ body {
     transform: translateY(0px);
   }
   50% {
-    transform: translateY(-3px);
+    transform: translateY(-3.5px);
+  }
+}
+
+@keyframes starTwinkle {
+  0%, 100% {
+    opacity: 0.2;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 0.88;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes waveDrift {
+  0%, 100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(7px);
+  }
+}
+
+@keyframes sailBob {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.4deg);
+  }
+  50% {
+    transform: translateY(-2.5px) rotate(1.6deg);
+  }
+}
+
+@keyframes snowFall {
+  0% {
+    opacity: 0;
+    transform: translate(0px, -8px);
+  }
+  20% {
+    opacity: 0.78;
+  }
+  80% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(8px, 24px);
+  }
+}
+
+@keyframes shootingStar {
+  0%, 72% {
+    opacity: 0;
+    transform: translate(0px, 0px);
+  }
+  78% {
+    opacity: 0.95;
+  }
+  92% {
+    opacity: 0;
+    transform: translate(-54px, 26px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-54px, 26px);
+  }
+}
+
+@keyframes campfireFlicker {
+  0%, 100% {
+    transform: scaleY(1) scaleX(1);
+    opacity: 0.92;
+  }
+  35% {
+    transform: scaleY(1.12) scaleX(0.95);
+    opacity: 1;
+  }
+  70% {
+    transform: scaleY(0.92) scaleX(1.05);
+    opacity: 0.84;
+  }
+}
+
+@keyframes lighthouseSweep {
+  0%, 100% {
+    opacity: 0.16;
+  }
+  50% {
+    opacity: 0.56;
+  }
+}
+
+@keyframes leafDrift {
+  0% {
+    opacity: 0;
+    transform: translate(0px, -6px) rotate(0deg);
+  }
+  20% {
+    opacity: 0.82;
+  }
+  80% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(16px, 26px) rotate(48deg);
   }
 }
 
 .animate-fade-in {
-  animation: fadeInUp 220ms ease-out both;
+  animation: fadeInUp 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.animate-section-enter {
+  animation: sectionEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.animate-page-next {
+  animation: pageFlipNext 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.animate-page-prev {
+  animation: pageFlipPrev 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-pulse-glow {
@@ -325,4 +485,61 @@ body {
 
 .animate-float-slow {
   animation: floatSlow 5.5s ease-in-out infinite;
+}
+
+.animate-star-twinkle {
+  animation: starTwinkle 3.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.animate-wave-drift {
+  animation: waveDrift 6.5s ease-in-out infinite;
+}
+
+.animate-sail-bob {
+  animation: sailBob 4.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.animate-snow-fall {
+  animation: snowFall 5.2s linear infinite;
+}
+
+.animate-shooting-star {
+  animation: shootingStar 6.8s ease-out infinite;
+}
+
+.animate-campfire {
+  animation: campfireFlicker 2.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.animate-lighthouse {
+  animation: lighthouseSweep 4.6s ease-in-out infinite;
+}
+
+.animate-leaf-drift {
+  animation: leafDrift 6.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-section-enter,
+  .animate-page-next,
+  .animate-page-prev,
+  .animate-pulse-glow,
+  .animate-float-slow,
+  .animate-star-twinkle,
+  .animate-wave-drift,
+  .animate-sail-bob,
+  .animate-snow-fall,
+  .animate-shooting-star,
+  .animate-campfire,
+  .animate-lighthouse,
+  .animate-leaf-drift {
+    animation: none !important;
+  }
 }
