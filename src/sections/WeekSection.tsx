@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, Clock, Coffee, Edit3, Plus, Trash2, X } from 'lucide-react';
 import { AppData, PersonRole, VisibilityScope, WeeklyItem } from '../types';
 import { getDefault2027Today, getWeekByKey, getWeekKeyForDate, WEEKDAYS_FULL_LT, WEEKDAYS_SHORT_LT, WEEKS_2027 } from '../lib/dates2027';
@@ -20,6 +21,16 @@ export function WeekSection({ data, role, selectedWeekKey, onChangeWeekKey, onUp
   const [newTimeHint, setNewTimeHint] = useState('');
   const [newScope, setNewScope] = useState<VisibilityScope>('as');
   const [editingItem, setEditingItem] = useState<WeeklyItem | null>(null);
+  const [flipDirection, setFlipDirection] = useState<'next' | 'prev'>('next');
+
+  useEffect(() => {
+    if (!editingItem) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEditingItem(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingItem]);
 
   const currentWeek = getWeekByKey(selectedWeekKey);
   const weekIdx = WEEKS_2027.findIndex((w) => w.weekKey === currentWeek.weekKey);
@@ -89,14 +100,54 @@ export function WeekSection({ data, role, selectedWeekKey, onChangeWeekKey, onUp
         <div className="flex flex-wrap items-center gap-2.5">
           <ScopeFilterTabs value={scopeFilter} onChange={setScopeFilter} />
           <div className="flex items-center gap-1.5">
-            <button type="button" onClick={() => weekIdx > 0 && onChangeWeekKey(WEEKS_2027[weekIdx - 1].weekKey)} disabled={weekIdx <= 0} className="btn-ghost !p-2.5"><ChevronLeft className="w-4 h-4" /></button>
-            <button type="button" onClick={() => onChangeWeekKey(defaultWeekKey)} className="btn-ghost text-xs">Ši savaitė</button>
-            <button type="button" onClick={() => weekIdx < WEEKS_2027.length - 1 && onChangeWeekKey(WEEKS_2027[weekIdx + 1].weekKey)} disabled={weekIdx >= WEEKS_2027.length - 1} className="btn-ghost !p-2.5"><ChevronRight className="w-4 h-4" /></button>
+            <button
+              type="button"
+              onClick={() => {
+                if (weekIdx > 0) {
+                  setFlipDirection('prev');
+                  onChangeWeekKey(WEEKS_2027[weekIdx - 1].weekKey);
+                }
+              }}
+              disabled={weekIdx <= 0}
+              className="btn-ghost !p-2.5"
+              aria-label="Ankstesnė savaitė"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFlipDirection(defaultWeekKey >= currentWeek.weekKey ? 'next' : 'prev');
+                onChangeWeekKey(defaultWeekKey);
+              }}
+              className="btn-ghost text-xs"
+            >
+              Ši savaitė
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (weekIdx < WEEKS_2027.length - 1) {
+                  setFlipDirection('next');
+                  onChangeWeekKey(WEEKS_2027[weekIdx + 1].weekKey);
+                }
+              }}
+              disabled={weekIdx >= WEEKS_2027.length - 1}
+              className="btn-ghost !p-2.5"
+              aria-label="Kita savaitė"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-3">
+      <div
+        key={currentWeek.weekKey}
+        className={`grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-3 ${
+          flipDirection === 'next' ? 'animate-page-next' : 'animate-page-prev'
+        }`}
+      >
         {currentWeek.days.map((day) => {
           const dayItems = weekItems.filter((item) => item.dayIndex === day.dayIndex).sort((a, b) => (a.timeHint || '99:99').localeCompare(b.timeHint || '99:99'));
           const isRest = Boolean(data.days[day.dateKey]?.byPerson[role]?.isRestDay);
@@ -179,33 +230,51 @@ export function WeekSection({ data, role, selectedWeekKey, onChangeWeekKey, onUp
         })}
       </div>
 
-      {editingItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(5, 7, 12, 0.72)', backdropFilter: 'blur(6px)' }} onClick={() => setEditingItem(null)}>
-          <form onSubmit={handleSaveEdit} onClick={(e) => e.stopPropagation()} className="card w-full max-w-md p-5 space-y-4 animate-fade-in">
-            <div className="flex items-center justify-between">
-              <h3 className="font-serif-display text-2xl font-semibold">Redaguoti savaitės įrašą</h3>
-              <button type="button" onClick={() => setEditingItem(null)} className="p-1.5 rounded-lg cursor-pointer" style={{ color: 'var(--text-muted)' }}><X className="w-4 h-4" /></button>
-            </div>
-            <div className="space-y-3">
-              <input type="text" value={editingItem.title} onChange={(e) => setEditingItem({ ...editingItem, title: e.target.value })} className="input-field" required />
-              <div className="grid grid-cols-2 gap-3">
-                <select value={editingItem.dayIndex} onChange={(e) => setEditingItem({ ...editingItem, dayIndex: Number(e.target.value) as 0 | 1 | 2 | 3 | 4 | 5 | 6 })} className="input-field">
-                  {WEEKDAYS_FULL_LT.map((name, idx) => <option key={name} value={idx}>{name}</option>)}
-                </select>
-                <input type="text" value={editingItem.timeHint} onChange={(e) => setEditingItem({ ...editingItem, timeHint: e.target.value })} placeholder="Laikas" className="input-field" />
+      {editingItem &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 animate-fade-in"
+            style={{ backgroundColor: 'rgba(5, 7, 12, 0.78)', backdropFilter: 'blur(8px)' }}
+            onClick={() => setEditingItem(null)}
+          >
+            <form onSubmit={handleSaveEdit} onClick={(e) => e.stopPropagation()} className="card w-full max-w-md p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-serif-display text-2xl font-semibold">Redaguoti savaitės įrašą</h3>
+                <button type="button" onClick={() => setEditingItem(null)} className="p-1.5 rounded-lg cursor-pointer" style={{ color: 'var(--text-muted)' }} aria-label="Uždaryti">
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Matomumas:</span>
-                <ScopeSelector value={editingItem.scope} onChange={(scope) => setEditingItem({ ...editingItem, scope })} compact />
+              <div className="space-y-3">
+                <input type="text" value={editingItem.title} onChange={(e) => setEditingItem({ ...editingItem, title: e.target.value })} className="input-field" required />
+                <div className="grid grid-cols-2 gap-3">
+                  <select value={editingItem.dayIndex} onChange={(e) => setEditingItem({ ...editingItem, dayIndex: Number(e.target.value) as 0 | 1 | 2 | 3 | 4 | 5 | 6 })} className="input-field">
+                    {WEEKDAYS_FULL_LT.map((name, idx) => (
+                      <option key={name} value={idx}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  <input type="text" value={editingItem.timeHint} onChange={(e) => setEditingItem({ ...editingItem, timeHint: e.target.value })} placeholder="Laikas" className="input-field" />
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    Matomumas:
+                  </span>
+                  <ScopeSelector value={editingItem.scope} onChange={(scope) => setEditingItem({ ...editingItem, scope })} compact />
+                </div>
               </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEditingItem(null)} className="btn-ghost text-xs">Atšaukti</button>
-              <button type="submit" className="btn-primary text-xs">Išsaugoti</button>
-            </div>
-          </form>
-        </div>
-      )}
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setEditingItem(null)} className="btn-ghost text-xs">
+                  Atšaukti
+                </button>
+                <button type="submit" className="btn-primary text-xs">
+                  Išsaugoti
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

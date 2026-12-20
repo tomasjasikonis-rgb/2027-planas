@@ -1,9 +1,9 @@
 import { ReactNode, useEffect, useState } from 'react';
 import {
   CalendarDays,
-  CalendarRange,
   Cloud,
   CloudOff,
+  Columns3,
   Compass,
   ListChecks,
   Mountain,
@@ -29,7 +29,7 @@ export const NAV_ITEMS: {
   icon: typeof Sun;
 }[] = [
   { id: 'siandiena', label: 'Šiandiena', shortLabel: 'Šiandien', icon: Sun },
-  { id: 'savaite', label: 'Savaitės planas', shortLabel: 'Savaitė', icon: CalendarRange },
+  { id: 'savaite', label: 'Savaitės planas', shortLabel: 'Savaitė', icon: Columns3 },
   { id: 'menesiai', label: 'Mėnesio vaizdai', shortLabel: 'Mėnesiai', icon: CalendarDays },
   { id: 'metai', label: 'Metų kalnas ir 365 d.', shortLabel: 'Metai', icon: Mountain },
   { id: 'atradimas', label: 'Savęs atradimas', shortLabel: 'Atradimas', icon: Compass },
@@ -90,55 +90,40 @@ export function Layout({
     <div className="min-h-dvh flex flex-col lg:flex-row">
       {/* Šoninė navigacija (kompiuteriui) – sutraukiama, be temų bloko apačioje */}
       <aside
-        className={`hidden lg:flex lg:flex-col lg:shrink-0 lg:sticky lg:top-0 lg:h-dvh border-r py-5 justify-between transition-[width,padding] duration-300 ease-out ${
-          sidebarCollapsed ? 'lg:w-[76px] px-3' : 'lg:w-64 px-4'
+        className={`hidden lg:flex lg:flex-col lg:shrink-0 lg:sticky lg:top-0 lg:h-dvh border-r py-6 justify-between transition-[width,padding] duration-300 ease-out ${
+          sidebarCollapsed ? 'lg:w-[76px] px-3' : 'lg:w-72 px-5'
         }`}
         style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)' }}
       >
-        <div className="space-y-5 overflow-y-auto overflow-x-hidden">
-          {/* Logotipas ir sutraukimo mygtukas */}
-          <div className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'justify-between gap-2 px-1'}`}>
-            <div className={`flex items-center gap-2.5 min-w-0 ${sidebarCollapsed ? 'justify-center' : ''}`}>
-              <button
-                type="button"
-                onClick={sidebarCollapsed ? toggleSidebar : () => onSelectSection('siandiena')}
-                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border cursor-pointer transition-transform duration-200 hover:scale-105"
-                style={{
-                  backgroundColor: 'var(--accent-soft)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--accent)',
-                }}
-                title={sidebarCollapsed ? 'Išskleisti meniu' : 'Aiškumo Metai 2027'}
-              >
-                <Mountain className="w-4.5 h-4.5" />
-              </button>
-              {!sidebarCollapsed && (
-                <div className="min-w-0">
-                  <h1 className="font-serif-display text-[22px] font-semibold leading-none flex items-baseline gap-0.5 truncate">
-                    Aiškumo Metai
-                    <span
-                      className="w-1.5 h-1.5 rounded-full inline-block shrink-0"
-                      style={{ backgroundColor: 'var(--accent)', boxShadow: '0 0 8px var(--accent)' }}
-                    />
-                  </h1>
-                  <p className="text-[10.5px] tracking-[0.2em] uppercase mt-1 truncate" style={{ color: 'var(--text-subtle)' }}>
-                    2027 · Ramus ritmas
-                  </p>
-                </div>
-              )}
-            </div>
-
+        <div className="space-y-6 overflow-y-auto overflow-x-hidden">
+          {/* Logotipas ir pilnas pavadinimas (be nukirpimo) */}
+          <div className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'gap-3 px-1'}`}>
+            <button
+              type="button"
+              onClick={sidebarCollapsed ? toggleSidebar : () => onSelectSection('siandiena')}
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border cursor-pointer transition-transform duration-200 hover:scale-105"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--accent)',
+              }}
+              title={sidebarCollapsed ? 'Išskleisti meniu' : 'Aiškumo Metai 2027'}
+            >
+              <Mountain className="w-4.5 h-4.5" />
+            </button>
             {!sidebarCollapsed && (
-              <button
-                type="button"
-                onClick={toggleSidebar}
-                className="p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 hover:bg-[var(--surface-hover)]"
-                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-                title="Sutraukti meniu (daugiau vietos ekranui)"
-                aria-label="Sutraukti šoninį meniu"
-              >
-                <PanelLeftClose className="w-4 h-4" />
-              </button>
+              <div>
+                <h1 className="font-serif-display text-2xl font-semibold leading-none flex items-baseline gap-0.5 whitespace-nowrap">
+                  Aiškumo Metai
+                  <span
+                    className="w-1.5 h-1.5 rounded-full inline-block shrink-0"
+                    style={{ backgroundColor: 'var(--accent)', boxShadow: '0 0 8px var(--accent)' }}
+                  />
+                </h1>
+                <p className="text-[11px] tracking-[0.22em] uppercase mt-1 whitespace-nowrap" style={{ color: 'var(--text-subtle)' }}>
+                  2027 · Ramus ritmas
+                </p>
+              </div>
             )}
           </div>
 
@@ -218,24 +203,8 @@ export function Layout({
           </nav>
         </div>
 
-        {/* Apatinė šoninės juostos dalis: sutraukimo/išskleidimo + sinchronizacijos mygtukai */}
-        <div className="pt-4 border-t space-y-2" style={{ borderColor: 'var(--border)' }}>
-          {sidebarCollapsed && (
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              className="w-full h-10 flex items-center justify-center rounded-xl border transition-colors cursor-pointer hover:bg-[var(--surface-hover)]"
-              style={{
-                backgroundColor: 'var(--surface-soft)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-muted)',
-              }}
-              title="Išskleisti meniu"
-              aria-label="Išskleisti šoninį meniu"
-            >
-              <PanelLeftOpen className="w-4 h-4" />
-            </button>
-          )}
+        {/* Apatinė šoninės juostos dalis: tik sinchronizacijos ir nustatymų mygtukas */}
+        <div className="pt-4 border-t" style={{ borderColor: 'var(--border)' }}>
           <button
             type="button"
             onClick={onOpenSettings}
@@ -295,20 +264,20 @@ export function Layout({
             </div>
           </div>
 
-          <div className="hidden lg:flex items-center gap-3 min-w-0">
+          <div className="hidden lg:flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={toggleSidebar}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
+              className="w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer shrink-0 transition-colors hover:bg-[var(--surface-hover)]"
               style={{
                 backgroundColor: 'var(--surface-soft)',
                 borderColor: 'var(--border)',
-                color: 'var(--text-muted)',
+                color: sidebarCollapsed ? 'var(--accent)' : 'var(--text-muted)',
               }}
-              title={sidebarCollapsed ? 'Išskleisti meniu' : 'Sutraukti meniu platesniam ekranui'}
+              title={sidebarCollapsed ? 'Išskleisti meniu' : 'Sutraukti meniu'}
+              aria-label={sidebarCollapsed ? 'Išskleisti šoninį meniu' : 'Sutraukti šoninį meniu'}
             >
-              {sidebarCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} /> : <PanelLeftClose className="w-3.5 h-3.5" />}
-              <span>{sidebarCollapsed ? 'Išskleisti meniu' : 'Platesnis vaizdas'}</span>
+              {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
             </button>
 
             {data.isDemoData ? (
