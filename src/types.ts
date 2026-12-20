@@ -1,0 +1,225 @@
+export type ThemeId =
+  | 'gili-naktis'
+  | 'tamsiai-rausva'
+  | 'sviesi-minimal'
+  | 'pasteline';
+
+export type PersonRole = 'as' | 'partneris';
+export type VisibilityScope = 'as' | 'bendras';
+
+export type NavSection =
+  | 'siandiena'
+  | 'savaite'
+  | 'menesiai'
+  | 'metai'
+  | 'atradimas'
+  | 'sarasai';
+
+export type SleepQuality = 'gilus' | 'ramus' | 'neramus';
+
+export interface DailyFocus {
+  id: string;
+  text: string;
+  done: boolean;
+  owner: PersonRole;
+}
+
+export interface DailyTask {
+  id: string;
+  text: string;
+  done: boolean;
+  scope: VisibilityScope;
+  owner: PersonRole;
+}
+
+export interface TrackerSettings {
+  water: boolean;
+  sleep: boolean;
+  supplements: boolean;
+  waterGoal: number;
+  supplementList: string[];
+}
+
+export interface DayTrackers {
+  waterGlasses: number;
+  sleepHours: number | null;
+  sleepQuality: SleepQuality | null;
+  supplementsTaken: Record<string, boolean>;
+}
+
+export interface PersonDayLog {
+  isRestDay: boolean;
+  mood: number | null;
+  energy: number | null;
+  note: string;
+  focuses: DailyFocus[];
+  trackers: DayTrackers;
+}
+
+export interface DayRecord {
+  date: string;
+  byPerson: Record<PersonRole, PersonDayLog>;
+  tasks: DailyTask[];
+}
+
+export interface QuarterMilestone {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface QuarterCamp {
+  quarter: 1 | 2 | 3 | 4;
+  campName: string;
+  periodLabel: string;
+  intention: string;
+  milestones: QuarterMilestone[];
+}
+
+export interface MountainPlan {
+  summitTitle: string;
+  summitNote: string;
+  camps: [QuarterCamp, QuarterCamp, QuarterCamp, QuarterCamp];
+}
+
+export interface MonthFocus {
+  id: string;
+  text: string;
+  done: boolean;
+  scope: VisibilityScope;
+  owner: PersonRole;
+}
+
+export interface MonthPhoto {
+  id: string;
+  caption: string;
+  date: string;
+  imageUrl: string;
+  owner: PersonRole;
+  scope: VisibilityScope;
+  isNoteCard?: boolean;
+  boardX?: number;
+  boardY?: number;
+  boardScale?: number;
+  boardAngle?: number;
+  boardZ?: number;
+}
+
+export type YearSpanKind = 'kelione' | 'projektas' | 'ivykis' | 'poilsis' | 'svente';
+
+export interface YearSpanEvent {
+  id: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+  kind: YearSpanKind;
+  scope: VisibilityScope;
+  owner: PersonRole;
+}
+
+export interface MonthRetrospective {
+  wins: string;
+  lessons: string;
+  carryForward: string;
+  letGo: string;
+  wordOfMonth: string;
+}
+
+export interface MonthPlan {
+  month: number;
+  intentionByPerson: Record<PersonRole, string>;
+  sharedIntention: string;
+  focuses: MonthFocus[];
+  photos: MonthPhoto[];
+  retrospectiveByPerson: Record<PersonRole, MonthRetrospective>;
+}
+
+export interface WeeklyItem {
+  id: string;
+  weekKey: string;
+  dayIndex: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  title: string;
+  timeHint: string;
+  done: boolean;
+  scope: VisibilityScope;
+  owner: PersonRole;
+}
+
+export type LifeAreaId =
+  | 'sveikata'
+  | 'santykiai'
+  | 'karjera'
+  | 'finansai'
+  | 'kuryba'
+  | 'poilsis'
+  | 'aplinka'
+  | 'ramybe';
+
+export interface LifeWheelSnapshot {
+  id: string;
+  label: string;
+  date: string;
+  scores: Record<LifeAreaId, number>;
+}
+
+export interface JournalEntry {
+  id: string;
+  date: string;
+  title: string;
+  prompt: string;
+  content: string;
+  mood: number | null;
+  scope: VisibilityScope;
+  owner: PersonRole;
+  updatedAt: string;
+}
+
+export type SharedListCategory =
+  | 'pirkiniai'
+  | 'keliones'
+  | 'filmai_knygos'
+  | 'pastabos';
+
+export interface SharedListItem {
+  id: string;
+  category: SharedListCategory;
+  title: string;
+  details: string;
+  tag: string;
+  done: boolean;
+  scope: VisibilityScope;
+  owner: PersonRole;
+  createdAt: string;
+}
+
+export interface AppData {
+  version: number;
+  isDemoData: boolean;
+  updatedAt: string;
+  profileNames: Record<PersonRole, string>;
+  trackerSettings: Record<PersonRole, TrackerSettings>;
+  days: Record<string, DayRecord>;
+  mountain: {
+    personalByPerson: Record<PersonRole, MountainPlan>;
+    shared: MountainPlan;
+  };
+  months: Record<number, MonthPlan>;
+  yearEvents: YearSpanEvent[];
+  weeklyItems: WeeklyItem[];
+  lifeWheelByPerson: Record<
+    PersonRole,
+    {
+      current: Record<LifeAreaId, number>;
+      snapshots: LifeWheelSnapshot[];
+    }
+  >;
+  journal: JournalEntry[];
+  lists: SharedListItem[];
+}
+
+export type SyncStatus = 'local' | 'connecting' | 'synced' | 'offline' | 'error';
+
+export interface SyncConfig {
+  roomCode: string;
+  role: PersonRole;
+}

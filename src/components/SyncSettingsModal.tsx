@@ -1,0 +1,359 @@
+import { useState } from 'react';
+import {
+  Check,
+  Cloud,
+  CloudOff,
+  Copy,
+  Download,
+  Palette,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  User,
+  Users,
+  X,
+} from 'lucide-react';
+import { AppData, PersonRole, SyncStatus, ThemeId } from '../types';
+import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../lib/firebase';
+import { THEMES } from '../lib/storage';
+
+interface SyncSettingsModalProps {
+  open: boolean;
+  onClose: () => void;
+  data: AppData;
+  onUpdateProfileNames: (names: Record<PersonRole, string>) => void;
+  theme: ThemeId;
+  onSelectTheme: (t: ThemeId) => void;
+  role: PersonRole;
+  onSelectRole: (r: PersonRole) => void;
+  roomCode: string;
+  onSaveRoomCode: (code: string) => void;
+  firebaseAvailable: boolean;
+  syncStatus: SyncStatus;
+  syncMessage: string;
+  lastSyncedAt: string | null;
+  onForceSync: () => void;
+  onClearDemoData: () => void;
+  onRestoreDemoData: () => void;
+}
+
+export function SyncSettingsModal({
+  open,
+  onClose,
+  data,
+  onUpdateProfileNames,
+  theme,
+  onSelectTheme,
+  role,
+  onSelectRole,
+  roomCode,
+  onSaveRoomCode,
+  firebaseAvailable,
+  syncStatus,
+  syncMessage,
+  lastSyncedAt,
+  onForceSync,
+  onClearDemoData,
+  onRestoreDemoData,
+}: SyncSettingsModalProps) {
+  const [roomInput, setRoomInput] = useState(roomCode);
+  const [copied, setCopied] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [nameAs, setNameAs] = useState(data.profileNames.as);
+  const [namePartner, setNamePartner] = useState(data.profileNames.partneris);
+
+  if (!open) return null;
+
+  const normalizedInput = normalizeRoomCode(roomInput);
+  const inputValid = isValidRoomCode(normalizedInput);
+
+  const handleCopyCode = async () => {
+    if (!roomCode) return;
+    try {
+      await navigator.clipboard.writeText(roomCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleExportJson = () => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `aiskumo-metai-2027-kopija-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSaveNames = () => {
+    onUpdateProfileNames({
+      as: nameAs.trim() || 'Aš',
+      partneris: namePartner.trim() || 'Partneris',
+    });
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(5, 7, 12, 0.72)', backdropFilter: 'blur(6px)' }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Nustatymai ir sinchronizacija"
+    >
+      <div className="card w-full max-w-xl max-h-[90dvh] overflow-y-auto p-5 sm:p-6 animate-fade-in">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b" style={{ borderColor: 'var(--border)' }}>
+          <div>
+            <h2 className="font-serif-display text-2xl sm:text-3xl font-semibold">
+              Nustatymai ir sinchronizacija
+            </h2>
+            <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              Tema, rolė, kambario kodas ir demonstracinių duomenų valdymas.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-xl transition-colors cursor-pointer"
+            style={{ backgroundColor: 'var(--surface-soft)', color: 'var(--text-muted)' }}
+            aria-label="Uždaryti langą"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="space-y-6 mt-5">
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
+              1. Kas dabar planuoja?
+            </h3>
+            <div className="grid grid-cols-2 gap-2.5">
+              {(['as', 'partneris'] as PersonRole[]).map((r) => {
+                const active = role === r;
+                const label = r === 'as' ? 'Aš' : 'Partneris';
+                const customName = data.profileNames[r];
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => onSelectRole(r)}
+                    className="p-3.5 rounded-2xl border text-left transition-all cursor-pointer"
+                    style={{
+                      backgroundColor: active ? 'var(--accent-soft)' : 'var(--surface-soft)',
+                      borderColor: active ? 'var(--accent)' : 'var(--border)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-2 font-semibold text-sm">
+                        {r === 'as' ? <User className="w-4 h-4" /> : <Users className="w-4 h-4" />}
+                        {label}
+                      </span>
+                      {active && <Check className="w-4 h-4" style={{ color: 'var(--accent)' }} />}
+                    </div>
+                    <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                      {customName !== label ? `Vardas: ${customName}` : r === 'as' ? 'Matote „Tik aš“ ir bendrus įrašus' : 'Partnerio asmeniniai ir bendri įrašai'}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <div>
+                <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>
+                  Rodomas vardas („Aš“)
+                </label>
+                <input
+                  type="text"
+                  value={nameAs}
+                  onChange={(e) => setNameAs(e.target.value)}
+                  onBlur={handleSaveNames}
+                  className="input-field text-sm"
+                  placeholder="Aš"
+                />
+              </div>
+              <div>
+                <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>
+                  Rodomas vardas („Partneris“)
+                </label>
+                <input
+                  type="text"
+                  value={namePartner}
+                  onChange={(e) => setNamePartner(e.target.value)}
+                  onBlur={handleSaveNames}
+                  className="input-field text-sm"
+                  placeholder="Partneris"
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--border)' }}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
+                2. Bendras kambarys
+              </h3>
+              <span
+                className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full font-medium"
+                style={{
+                  backgroundColor: syncStatus === 'synced' ? 'var(--rest-soft)' : syncStatus === 'error' ? 'var(--danger-soft)' : 'var(--surface-soft)',
+                  color: syncStatus === 'synced' ? 'var(--rest)' : syncStatus === 'error' ? 'var(--danger)' : 'var(--text-muted)',
+                }}
+              >
+                {syncStatus === 'synced' ? (
+                  <><Cloud className="w-3.5 h-3.5" /> Sinchronizuota</>
+                ) : syncStatus === 'connecting' ? (
+                  <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> Jungiamasi...</>
+                ) : (
+                  <><CloudOff className="w-3.5 h-3.5" /> Vietinis režimas</>
+                )}
+              </span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={roomInput}
+                onChange={(e) => setRoomInput(normalizeRoomCode(e.target.value))}
+                placeholder="Pvz. AISKUMAS-2027"
+                className="input-field font-mono tracking-wider uppercase"
+              />
+              <button type="button" onClick={() => setRoomInput(generateRoomCode())} className="btn-ghost whitespace-nowrap">
+                <Sparkles className="w-4 h-4" />
+                Generuoti
+              </button>
+              <button
+                type="button"
+                onClick={() => onSaveRoomCode(normalizedInput)}
+                disabled={Boolean(roomInput) && !inputValid}
+                className="btn-primary whitespace-nowrap"
+              >
+                {normalizedInput ? 'Prijungti' : 'Atjungti'}
+              </button>
+            </div>
+
+            {roomCode && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                <span style={{ color: 'var(--text-muted)' }}>
+                  Aktyvus kambarys: <strong style={{ color: 'var(--text)' }}>{roomCode}</strong>
+                  {lastSyncedAt && <> · {new Date(lastSyncedAt).toLocaleTimeString('lt-LT', { hour: '2-digit', minute: '2-digit' })}</>}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={handleCopyCode} className="btn-ghost !py-1 !px-2.5 !text-xs">
+                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copied ? 'Nukopijuota' : 'Kopijuoti kodą'}
+                  </button>
+                  {firebaseAvailable && (
+                    <button type="button" onClick={onForceSync} className="btn-ghost !py-1 !px-2.5 !text-xs">
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Sinchronizuoti
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {syncMessage && <p className="text-xs" style={{ color: syncStatus === 'error' ? 'var(--danger)' : 'var(--text-muted)' }}>{syncMessage}</p>}
+          </section>
+
+          <section className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--border)' }}>
+            <h3 className="text-sm font-semibold uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--accent)' }}>
+              <Palette className="w-4 h-4" />
+              3. Spalvinė tema
+            </h3>
+            <div className="grid grid-cols-2 gap-2.5">
+              {THEMES.map((t) => {
+                const active = theme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onSelectTheme(t.id)}
+                    className="p-3 rounded-2xl border text-left transition-all cursor-pointer"
+                    style={{
+                      backgroundColor: active ? 'var(--accent-soft)' : 'var(--surface-soft)',
+                      borderColor: active ? 'var(--accent)' : 'var(--border)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-sm">{t.name}</span>
+                      <span className="flex items-center -space-x-1">
+                        {t.swatches.map((hex, idx) => (
+                          <span key={idx} className="w-3.5 h-3.5 rounded-full border border-white/25" style={{ backgroundColor: hex }} />
+                        ))}
+                      </span>
+                    </div>
+                    <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>{t.description}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--border)' }}>
+            <h3 className="text-sm font-semibold uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
+              4. Duomenų valdymas
+            </h3>
+            <div className="flex flex-wrap gap-2.5">
+              {!confirmClear ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(true)}
+                  className="btn-ghost"
+                  style={{ color: 'var(--danger)', borderColor: 'var(--danger-soft)' }}
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Išvalyti demonstracinius duomenis
+                </button>
+              ) : (
+                <div
+                  className="w-full p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)' }}
+                >
+                  <span className="text-xs sm:text-sm font-medium">
+                    Ar tikrai norite pradėti nuo švaraus 2027 m. lapo?
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button type="button" onClick={() => setConfirmClear(false)} className="btn-ghost !py-1.5 !px-3 !text-xs">
+                      Atšaukti
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClearDemoData();
+                        setConfirmClear(false);
+                      }}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
+                      style={{ backgroundColor: 'var(--danger)', color: '#1b0909' }}
+                    >
+                      Taip, išvalyti
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  onRestoreDemoData();
+                  setConfirmClear(false);
+                }}
+                className="btn-ghost"
+              >
+                <RotateCcw className="w-4 h-4" />
+                Atkurti 2027 m. pavyzdžius
+              </button>
+
+              <button type="button" onClick={handleExportJson} className="btn-ghost">
+                <Download className="w-4 h-4" />
+                Atsisiųsti JSON kopiją
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
