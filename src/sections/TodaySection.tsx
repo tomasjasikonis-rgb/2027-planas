@@ -491,11 +491,16 @@ export function TodaySection({
     });
   }, [dayRecord.tasks, role, viewMode]);
 
-  // Šiandienos progresas
-  const progressDoneCount = visibleTasks.filter((t) => t.done).length;
-  const progressTotalCount = visibleTasks.length;
+  // Šiandienos progresas: „Mano“ skaičiuoja tik Mano užduotis, „Mūsų“ – tik Mūsų (bendras) užduotis
+  const progressTasks = useMemo(() => {
+    return dayRecord.tasks.filter((t) =>
+      viewMode === 'as' ? t.scope === 'as' && t.owner === role : t.scope === 'bendras'
+    );
+  }, [dayRecord.tasks, role, viewMode]);
+  const progressDoneCount = progressTasks.filter((t) => t.done).length;
+  const progressTotalCount = progressTasks.length;
   const progressPct = progressTotalCount === 0 ? 0 : Math.round((progressDoneCount / progressTotalCount) * 100);
-  const undoneTasksCount = progressTotalCount - progressDoneCount;
+  const undoneTasksCount = visibleTasks.filter((t) => !t.done).length;
 
   // Partnerio tylus motyvacinis progresas
   const otherRole: PersonRole = role === 'as' ? 'partneris' : 'as';
@@ -1653,8 +1658,10 @@ export function TodaySection({
                 </div>
                 <p className="text-xs sm:text-sm font-medium text-center">
                   {progressTotalCount === 0
-                    ? 'Dar nėra pridėtų užduočių šiai dienai'
-                    : `${progressDoneCount} iš ${progressTotalCount} užduočių įvykdyta šiandien`}
+                    ? viewMode === 'musu'
+                      ? `Dar nėra „${scopeLabels.bendras}“ užduočių šiai dienai`
+                      : `Dar nėra „${scopeLabels.as}“ užduočių šiai dienai`
+                    : `${progressDoneCount} iš ${progressTotalCount} „${viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}“ užduočių įvykdyta`}
                 </p>
               </div>
             )}

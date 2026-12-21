@@ -256,14 +256,15 @@ export function TodayExpandedModal({
     setVisionUrl('');
   };
 
-  // Progreso skaičiai
+  // Progreso skaičiai (atskirai Mano ir atskirai Mūsų)
   const myTasks = allTodayTasks.filter((t) => t.scope === 'as' && t.owner === role);
   const myDone = myTasks.filter((t) => t.done).length;
   const myPct = myTasks.length === 0 ? 0 : Math.round((myDone / myTasks.length) * 100);
 
-  const sharedCombinedTasks = allTodayTasks.filter((t) => (t.scope === 'as' && t.owner === role) || t.scope === 'bendras');
-  const sharedDone = sharedCombinedTasks.filter((t) => t.done).length;
-  const sharedPct = sharedCombinedTasks.length === 0 ? 0 : Math.round((sharedDone / sharedCombinedTasks.length) * 100);
+  const sharedOnlyTasks = allTodayTasks.filter((t) => t.scope === 'bendras');
+  const sharedDone = sharedOnlyTasks.filter((t) => t.done).length;
+  const sharedPct = sharedOnlyTasks.length === 0 ? 0 : Math.round((sharedDone / sharedOnlyTasks.length) * 100);
+  const activeProgressTasks = viewMode === 'musu' ? sharedOnlyTasks : myTasks;
 
   const visibleHabits = (data.habits ?? []).filter((h) =>
     viewMode === 'as' ? h.scope === 'as' && h.owner === role : (h.scope === 'as' && h.owner === role) || h.scope === 'bendras'
@@ -646,7 +647,7 @@ export function TodayExpandedModal({
                 <div className="p-5 rounded-2xl border space-y-3" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--shared)' }}>
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--shared)' }}>
-                      {scopeLabels.bendras} progresas (kartu)
+                      {scopeLabels.bendras} progresas
                     </span>
                     <span className="text-2xl font-bold tabular-nums" style={{ color: 'var(--shared)' }}>
                       {sharedPct}%
@@ -656,7 +657,7 @@ export function TodayExpandedModal({
                     <div className="h-full rounded-full transition-all duration-500" style={{ width: `${sharedPct}%`, backgroundColor: 'var(--shared)' }} />
                   </div>
                   <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    Atlikta <strong>{sharedDone}</strong> iš <strong>{sharedCombinedTasks.length}</strong> visų matomų užduočių.
+                    Atlikta <strong>{sharedDone}</strong> iš <strong>{sharedOnlyTasks.length}</strong> bendrų užduočių.
                   </p>
                 </div>
               </div>
@@ -669,7 +670,7 @@ export function TodayExpandedModal({
                     { id: 'vakaras', label: 'Vakaras' },
                   ] as const
                 ).map((s) => {
-                  const list = visibleTasks.filter((t) => (t.timeSlot ?? 'diena') === s.id);
+                  const list = activeProgressTasks.filter((t) => (t.timeSlot ?? 'diena') === s.id);
                   const done = list.filter((t) => t.done).length;
                   const pct = list.length === 0 ? 0 : Math.round((done / list.length) * 100);
                   return (
