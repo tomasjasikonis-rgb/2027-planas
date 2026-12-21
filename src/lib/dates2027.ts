@@ -1,4 +1,6 @@
 export const YEAR = 2027;
+export const MIN_DATE_KEY = '2026-12-21';
+export const MAX_DATE_KEY = '2027-12-31';
 
 export const MONTHS_LT = [
   'Sausis',
@@ -88,14 +90,14 @@ export function getMondayWeekdayIndex(dateKey: string): 0 | 1 | 2 | 3 | 4 | 5 | 
 export function addDays(dateKey: string, delta: number): string {
   const d = dateKeyToDate(dateKey);
   d.setDate(d.getDate() + delta);
-  const clampedYear = d.getFullYear();
-  if (clampedYear < YEAR) return '2027-01-01';
-  if (clampedYear > YEAR) return '2027-12-31';
-  return dateToDateKey(d);
+  const next = dateToDateKey(d);
+  if (next < MIN_DATE_KEY) return MIN_DATE_KEY;
+  if (next > MAX_DATE_KEY) return MAX_DATE_KEY;
+  return next;
 }
 
-export function getDaysInMonth(month1: number): number {
-  return new Date(YEAR, month1, 0).getDate();
+export function getDaysInMonth(month1: number, year: number = YEAR): number {
+  return new Date(year, month1, 0).getDate();
 }
 
 export function getAll2027Dates(): string[] {
@@ -127,16 +129,13 @@ export function getQuarterFromDate(dateKey: string): 1 | 2 | 3 | 4 {
 }
 
 /**
- * Grąžina numatytąją „Šiandienos“ datą 2027 m.:
- * jei dabartinė sistemos data patenka į 2027 m., naudojama tikroji diena,
- * kitu atveju – 2027-03-18 (turtingas demonstracinis taškas I ketvirčio pabaigoje).
+ * Grąžina tikrąją šiandienos datą (pvz., 2026-12-21 ir tolyn per visus 2027 m.).
  */
 export function getDefault2027Today(): string {
-  const now = new Date();
-  if (now.getFullYear() === YEAR) {
-    return dateToDateKey(now);
-  }
-  return '2027-03-18';
+  const nowKey = dateToDateKey(new Date());
+  if (nowKey < MIN_DATE_KEY) return MIN_DATE_KEY;
+  if (nowKey > MAX_DATE_KEY) return MAX_DATE_KEY;
+  return nowKey;
 }
 
 export function isActual2027Now(): boolean {
@@ -180,6 +179,32 @@ export interface WeekInfo {
 
 export function getAll2027Weeks(): WeekInfo[] {
   const weeks: WeekInfo[] = [];
+
+  // Pradedame tiksliai nuo šios savaitės pirmadienio (2026-12-21 – 2026-12-27), be senų praeities savaičių
+  const decStartMonday = new Date(2026, 11, 21, 12, 0, 0);
+  {
+    const monday = new Date(decStartMonday);
+    const days = Array.from({ length: 7 }, (_, dIdx) => {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + dIdx);
+      const dk = dateToDateKey(d);
+      return {
+        dayIndex: dIdx as 0 | 1 | 2 | 3 | 4 | 5 | 6,
+        date: d,
+        dateKey: dk,
+        in2027: d.getFullYear() === YEAR,
+        labelShort: `${MONTHS_SHORT_LT[d.getMonth()]} ${d.getDate()}`,
+      };
+    });
+    weeks.push({
+      weekNumber: 52,
+      weekKey: '2026-W52',
+      mondayDate: monday,
+      days,
+      rangeLabel: `${days[0].labelShort} – ${days[6].labelShort}`,
+    });
+  }
+
   // 2027-01-01 yra penktadienis -> tos savaitės pirmadienis yra 2026-12-28
   const startMonday = new Date(2026, 11, 28, 12, 0, 0);
 

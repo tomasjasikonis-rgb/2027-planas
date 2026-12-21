@@ -24,9 +24,12 @@ import {
   formatLithuanianDate,
   formatShortLithuanianDate,
   getAll2027Dates,
+  getDefault2027Today,
   getDaysInMonth,
   getMondayWeekdayIndex,
   getQuarterFromDate,
+  MAX_DATE_KEY,
+  MIN_DATE_KEY,
   MONTHS_SHORT_LT,
   parseDateKey,
   toDateKey,
@@ -120,7 +123,7 @@ export function MountainSection({ data, role, viewMode, onChangeViewMode, onUpda
   const [gridFilter, setGridFilter] = useState<GridFilter>('visos');
   const [quarterFilter, setQuarterFilter] = useState<0 | 1 | 2 | 3 | 4>(0);
   const [kindFilter, setKindFilter] = useState<YearSpanKind | 'visi'>('visi');
-  const [selectedGridDate, setSelectedGridDate] = useState<string>('2027-03-18');
+  const [selectedGridDate, setSelectedGridDate] = useState<string>(() => getDefault2027Today());
   const [dragEvent, setDragEvent] = useState<DragEventState | null>(null);
 
   const [eventModalOpen, setEventModalOpen] = useState(false);
@@ -948,8 +951,8 @@ export function MountainSection({ data, role, viewMode, onChangeViewMode, onUpda
               </div>
               <input type="text" value={evTitle} onChange={(e) => setEvTitle(e.target.value)} placeholder="Pavadinimas..." className="input-field" required autoFocus />
               <div className="grid grid-cols-2 gap-3">
-                <input type="date" min="2027-01-01" max="2027-12-31" value={evStart} onChange={(e) => setEvStart(e.target.value)} className="input-field text-xs" />
-                <input type="date" min="2027-01-01" max="2027-12-31" value={evEnd} onChange={(e) => setEvEnd(e.target.value)} className="input-field text-xs" />
+                <input type="date" min={MIN_DATE_KEY} max={MAX_DATE_KEY} value={evStart} onChange={(e) => setEvStart(e.target.value)} className="input-field text-xs" />
+                <input type="date" min={MIN_DATE_KEY} max={MAX_DATE_KEY} value={evEnd} onChange={(e) => setEvEnd(e.target.value)} className="input-field text-xs" />
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {(Object.keys(SPAN_KIND_META) as YearSpanKind[]).map((k) => (

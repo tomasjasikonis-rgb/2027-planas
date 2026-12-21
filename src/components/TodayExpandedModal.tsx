@@ -30,7 +30,7 @@ import {
   ViewMode,
   VisibilityScope,
 } from '../types';
-import { formatLithuanianDate, formatShortLithuanianDate } from '../lib/dates2027';
+import { formatLithuanianDate, formatShortLithuanianDate, MAX_DATE_KEY } from '../lib/dates2027';
 import { createId } from '../lib/storage';
 import { ScopeBadge, ScopeSelector, useScopeLabels } from './ScopeBadge';
 
@@ -1019,7 +1019,7 @@ export function TodayExpandedModal({
               <div className="p-4 rounded-2xl border space-y-3" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)' }}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold">Neįvykdytos užduotys ({undoneTasks.length})</span>
-                  {undoneTasks.length > 0 && selectedDate < '2027-12-31' && (
+                  {undoneTasks.length > 0 && selectedDate < MAX_DATE_KEY && (
                     <button type="button" onClick={onMoveUndoneToTomorrow} className="btn-primary text-xs">
                       Perkelti visas į rytojų
                       <ArrowRight className="w-3.5 h-3.5" />

@@ -41,6 +41,7 @@ export function App() {
 
   const [activeSection, setActiveSection] = useState<NavSection>('siandiena');
   const [selectedDate, setSelectedDate] = useState<string>(defaultToday);
+  const [selectedYear, setSelectedYear] = useState<number>(parseDateKey(defaultToday).year);
   const [selectedMonth, setSelectedMonth] = useState<number>(parseDateKey(defaultToday).month);
   const [selectedWeekKey, setSelectedWeekKey] = useState<string>(getWeekKeyForDate(defaultToday));
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
@@ -140,7 +141,11 @@ export function App() {
               viewMode={viewMode}
               onChangeViewMode={setViewMode}
               selectedMonth={selectedMonth}
-              onChangeMonth={setSelectedMonth}
+              selectedYear={selectedYear}
+              onChangeMonth={(m, y) => {
+                setSelectedMonth(m);
+                if (typeof y === 'number') setSelectedYear(y);
+              }}
               onUpdateData={updateData}
               onOpenDateInToday={handleOpenDateInToday}
             />

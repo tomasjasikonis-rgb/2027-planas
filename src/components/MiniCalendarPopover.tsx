@@ -5,11 +5,11 @@ import {
   getDefault2027Today,
   getDaysInMonth,
   getMondayWeekdayIndex,
+  MIN_DATE_KEY,
   MONTHS_LT,
   parseDateKey,
   toDateKey,
   WEEKDAYS_SHORT_LT,
-  YEAR,
 } from '../lib/dates2027';
 
 interface MiniCalendarPopoverProps {
@@ -20,12 +20,16 @@ interface MiniCalendarPopoverProps {
 
 export function MiniCalendarPopover({ selectedDate, onSelectDate, data }: MiniCalendarPopoverProps) {
   const [open, setOpen] = useState(false);
-  const [viewMonth, setViewMonth] = useState<number>(() => parseDateKey(selectedDate).month);
+  const initial = parseDateKey(selectedDate);
+  const [viewYear, setViewYear] = useState<number>(initial.year);
+  const [viewMonth, setViewMonth] = useState<number>(initial.month);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const todayKey = getDefault2027Today();
 
   useEffect(() => {
-    setViewMonth(parseDateKey(selectedDate).month);
+    const parsed = parseDateKey(selectedDate);
+    setViewYear(parsed.year);
+    setViewMonth(parsed.month);
   }, [selectedDate]);
 
   useEffect(() => {
@@ -50,9 +54,32 @@ export function MiniCalendarPopover({ selectedDate, onSelectDate, data }: MiniCa
     };
   }, [open]);
 
-  const dim = getDaysInMonth(viewMonth);
-  const firstOffset = getMondayWeekdayIndex(toDateKey(YEAR, viewMonth, 1));
+  const dim = getDaysInMonth(viewMonth, viewYear);
+  const firstOffset = getMondayWeekdayIndex(toDateKey(viewYear, viewMonth, 1));
   const totalCells = Math.ceil((firstOffset + dim) / 7) * 7;
+
+  const canGoPrev = viewYear > 2026 || (viewYear === 2026 && viewMonth > 12);
+  const canGoNext = viewYear < 2027 || (viewYear === 2027 && viewMonth < 12);
+
+  const stepPrevMonth = () => {
+    if (!canGoPrev) return;
+    if (viewMonth === 1) {
+      setViewYear((y) => y - 1);
+      setViewMonth(12);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
+
+  const stepNextMonth = () => {
+    if (!canGoNext) return;
+    if (viewMonth === 12) {
+      setViewYear((y) => y + 1);
+      setViewMonth(1);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
 
   return (
     <div ref={containerRef} className="relative">
@@ -76,16 +103,18 @@ export function MiniCalendarPopover({ selectedDate, onSelectDate, data }: MiniCa
         <div
           className="absolute right-0 mt-2 w-[280px] rounded-2xl border p-3.5 z-50 animate-fade-in"
           style={{
-            backgroundColor: 'var(--surface)',
+            backgroundColor: 'color-mix(in srgb, var(--bg) 92%, var(--surface))',
+            backdropFilter: 'blur(20px)',
+            WebkitBackdropFilter: 'blur(20px)',
             borderColor: 'var(--border-strong)',
-            boxShadow: 'var(--shadow)',
+            boxShadow: 'var(--shadow-hover)',
           }}
         >
           <div className="flex items-center justify-between gap-2 pb-2.5 mb-2 border-b" style={{ borderColor: 'var(--border)' }}>
             <button
               type="button"
-              onClick={() => setViewMonth((m) => Math.max(1, m - 1))}
-              disabled={viewMonth <= 1}
+              onClick={stepPrevMonth}
+              disabled={!canGoPrev}
               className="p-1.5 rounded-lg border cursor-pointer disabled:opacity-35 hover:bg-[var(--surface-hover)]"
               style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
               aria-label="Ankstesnis mėnuo"
@@ -93,12 +122,12 @@ export function MiniCalendarPopover({ selectedDate, onSelectDate, data }: MiniCa
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
             <span className="font-serif-display text-lg font-semibold">
-              {MONTHS_LT[viewMonth - 1]} {YEAR}
+              {MONTHS_LT[viewMonth - 1]} {viewYear}
             </span>
             <button
               type="button"
-              onClick={() => setViewMonth((m) => Math.min(12, m + 1))}
-              disabled={viewMonth >= 12}
+              onClick={stepNextMonth}
+              disabled={!canGoNext}
               className="p-1.5 rounded-lg border cursor-pointer disabled:opacity-35 hover:bg-[var(--surface-hover)]"
               style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
               aria-label="Kitas mėnuo"
@@ -121,7 +150,8 @@ export function MiniCalendarPopover({ selectedDate, onSelectDate, data }: MiniCa
               if (dayNum < 1 || dayNum > dim) {
                 return <span key={`e-${idx}`} className="h-8" />;
               }
-              const dk = toDateKey(YEAR, viewMonth, dayNum);
+              const dk = toDateKey(viewYear, viewMonth, dayNum);
+              const isBeforeStart = dk < MIN_DATE_KEY;
               const isSelected = dk === selectedDate;
               const isToday = dk === todayKey;
               const hasTasks = (data.days[dk]?.tasks?.length ?? 0) > 0;
@@ -129,11 +159,12 @@ export function MiniCalendarPopover({ selectedDate, onSelectDate, data }: MiniCa
                 <button
                   key={dk}
                   type="button"
+                  disabled={isBeforeStart}
                   onClick={() => {
                     onSelectDate(dk);
                     setOpen(false);
                   }}
-                  className="relative h-8 rounded-lg text-xs font-medium tabular-nums flex items-center justify-center cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
+                  className="relative h-8 rounded-lg text-xs font-medium tabular-nums flex items-center justify-center cursor-pointer transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                   style={{
                     backgroundColor: isSelected ? 'var(--accent)' : isToday ? 'var(--accent-soft)' : 'transparent',
                     color: isSelected ? 'var(--accent-contrast)' : isToday ? 'var(--accent)' : 'var(--text)',

@@ -198,10 +198,12 @@ export function createDemoAppData(): AppData {
   ];
 
   const refIndex = allDates.indexOf(refDate);
-  const populateUntil = Math.max(refIndex, 76);
+  const datesToPopulate = refIndex >= 0
+    ? allDates.slice(0, Math.max(refIndex, 76) + 1)
+    : [refDate, ...allDates.slice(0, 77)];
 
-  for (let i = 0; i <= populateUntil && i < allDates.length; i++) {
-    const dk = allDates[i];
+  for (let i = 0; i < datesToPopulate.length; i++) {
+    const dk = datesToPopulate[i];
     const isToday = dk === refDate;
     const isSunday = i % 7 === 2;
     const isRestAs = !isToday && (isSunday && i % 14 === 2 ? true : i % 11 === 4);

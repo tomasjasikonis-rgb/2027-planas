@@ -43,7 +43,8 @@ interface MonthsSectionProps {
   viewMode: ViewMode;
   onChangeViewMode: (m: ViewMode) => void;
   selectedMonth: number;
-  onChangeMonth: (m: number) => void;
+  selectedYear: number;
+  onChangeMonth: (m: number, y?: number) => void;
   onUpdateData: (updater: (prev: AppData) => AppData) => void;
   onOpenDateInToday: (dateKey: string) => void;
 }
@@ -147,7 +148,7 @@ function getEventRibbonStyle(ev: YearSpanEvent) {
   };
 }
 
-export function MonthsSection({ data, role, viewMode, onChangeViewMode, selectedMonth, onChangeMonth, onUpdateData, onOpenDateInToday }: MonthsSectionProps) {
+export function MonthsSection({ data, role, viewMode, onChangeViewMode, selectedMonth, selectedYear, onChangeMonth, onUpdateData, onOpenDateInToday }: MonthsSectionProps) {
   const scopeLabels = useScopeLabels();
   const [focusText, setFocusText] = useState('');
   const [focusScope, setFocusScope] = useState<VisibilityScope>('as');
@@ -159,7 +160,7 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
   const [noteFormOpen, setNoteFormOpen] = useState(false);
   const [noteCardText, setNoteCardText] = useState('');
   const [photoCaption, setPhotoCaption] = useState('');
-  const [photoDate, setPhotoDate] = useState(toDateKey(YEAR, selectedMonth, 1));
+  const [photoDate, setPhotoDate] = useState(toDateKey(selectedYear, selectedMonth, 1));
   const [photoUrlInput, setPhotoUrlInput] = useState('');
   const [photoScope, setPhotoScope] = useState<VisibilityScope>('bendras');
   const [photoError, setPhotoError] = useState('');
@@ -214,15 +215,15 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
     viewMode === 'as' ? p.scope === 'as' && p.owner === role : (p.scope === 'as' && p.owner === role) || p.scope === 'bendras'
   );
 
-  const daysInMonth = getDaysInMonth(selectedMonth);
+  const daysInMonth = getDaysInMonth(selectedMonth, selectedYear);
   const monthEvents = useMemo(
     () =>
       (data.yearEvents ?? []).filter((ev) => {
         const allowed = viewMode === 'as' ? ev.scope === 'as' && ev.owner === role : (ev.scope === 'as' && ev.owner === role) || ev.scope === 'bendras';
         if (!allowed) return false;
-        return ev.startDate <= toDateKey(YEAR, selectedMonth, daysInMonth) && ev.endDate >= toDateKey(YEAR, selectedMonth, 1);
+        return ev.startDate <= toDateKey(selectedYear, selectedMonth, daysInMonth) && ev.endDate >= toDateKey(selectedYear, selectedMonth, 1);
       }),
-    [data.yearEvents, daysInMonth, role, selectedMonth, viewMode]
+    [data.yearEvents, daysInMonth, role, selectedMonth, selectedYear, viewMode]
   );
 
   const updateMonth = (updater: (prev: MonthPlan) => MonthPlan) => {
@@ -301,7 +302,7 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
         {
           id: newId,
           caption: noteCardText.trim(),
-          date: toDateKey(YEAR, selectedMonth, 1),
+          date: toDateKey(selectedYear, selectedMonth, 1),
           imageUrl: '',
           owner: role,
           scope: photoScope,
@@ -415,11 +416,11 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
 
   // Mėnesio savaitės su vientisomis įvykių juostomis
   const weeks = useMemo(() => {
-    const firstDayOffset = getMondayWeekdayIndex(toDateKey(YEAR, selectedMonth, 1));
+    const firstDayOffset = getMondayWeekdayIndex(toDateKey(selectedYear, selectedMonth, 1));
     const totalCells = Math.ceil((firstDayOffset + daysInMonth) / 7) * 7;
     const allCells: (string | null)[] = Array.from({ length: totalCells }, (_, i) => {
       const dayNum = i - firstDayOffset + 1;
-      return dayNum >= 1 && dayNum <= daysInMonth ? toDateKey(YEAR, selectedMonth, dayNum) : null;
+      return dayNum >= 1 && dayNum <= daysInMonth ? toDateKey(selectedYear, selectedMonth, dayNum) : null;
     });
     const out: { days: (string | null)[]; ribbons: WeekRibbon[]; maxLanes: number }[] = [];
     for (let w = 0; w < allCells.length; w += 7) {
@@ -429,20 +430,36 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
       out.push({ days: slice, ribbons, maxLanes });
     }
     return out;
-  }, [daysInMonth, monthEvents, selectedMonth]);
+  }, [daysInMonth, monthEvents, selectedMonth, selectedYear]);
 
   const settings = data.trackerSettings[role];
   const inspectedRecord = inspectedDay ? data.days[inspectedDay] : null;
   const inspectedLog = inspectedRecord?.byPerson[role];
   const activeBoardItem = visiblePhotos.find((p) => p.id === selectedBoardId) ?? visiblePhotos[0] ?? null;
 
-  const selectMonth = (m: number) => {
-    if (m === selectedMonth) return;
-    setFlipDirection(m > selectedMonth ? 'next' : 'prev');
-    onChangeMonth(m);
-    setPhotoDate(toDateKey(YEAR, m, 1));
+  const selectMonthYear = (m: number, y: number = selectedYear) => {
+    if (m === selectedMonth && y === selectedYear) return;
+    const isForward = y > selectedYear || (y === selectedYear && m > selectedMonth);
+    setFlipDirection(isForward ? 'next' : 'prev');
+    onChangeMonth(m, y);
+    setPhotoDate(toDateKey(y, m, 1));
     setInspectedDay(null);
     setSelectedBoardId(null);
+  };
+
+  const canGoPrevMonth = selectedYear > 2026 || (selectedYear === 2026 && selectedMonth > 12);
+  const canGoNextMonth = selectedYear < YEAR || (selectedYear === YEAR && selectedMonth < 12);
+
+  const stepMonth = (delta: -1 | 1) => {
+    if (delta === -1) {
+      if (!canGoPrevMonth) return;
+      if (selectedMonth === 1) selectMonthYear(12, selectedYear - 1);
+      else selectMonthYear(selectedMonth - 1, selectedYear);
+    } else {
+      if (!canGoNextMonth) return;
+      if (selectedMonth === 12) selectMonthYear(1, selectedYear + 1);
+      else selectMonthYear(selectedMonth + 1, selectedYear);
+    }
   };
 
   const renderVisionCanvas = (isFs: boolean) => (
@@ -640,28 +657,28 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
         <div className="grid grid-cols-1 lg:grid-cols-12 items-center">
           <div className="lg:col-span-6 p-6 sm:p-7 space-y-3">
             <p className="text-[11px] uppercase tracking-[0.22em] font-semibold" style={{ color: viewMode === 'musu' ? 'var(--shared)' : 'var(--accent)' }}>
-              2027 · {selectedMonth} / 12 mėnuo · {viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}
+              {selectedYear} · {selectedMonth} / 12 mėnuo · {viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}
             </p>
             <div className="inline-flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => selectMonth(Math.max(1, selectedMonth - 1))}
-                disabled={selectedMonth === 1}
+                onClick={() => stepMonth(-1)}
+                disabled={!canGoPrevMonth}
                 className="btn-ghost !p-2 shrink-0"
                 aria-label="Ankstesnis mėnuo"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <h2
-                key={`month-title-${selectedMonth}`}
+                key={`month-title-${selectedYear}-${selectedMonth}`}
                 className="font-serif-display text-4xl sm:text-5xl font-semibold leading-none w-[195px] sm:w-[240px] text-center whitespace-nowrap shrink-0 animate-fade-in"
               >
                 {MONTHS_LT[selectedMonth - 1]}
               </h2>
               <button
                 type="button"
-                onClick={() => selectMonth(Math.min(12, selectedMonth + 1))}
-                disabled={selectedMonth === 12}
+                onClick={() => stepMonth(1)}
+                disabled={!canGoNextMonth}
                 className="btn-ghost !p-2 shrink-0"
                 aria-label="Kitas mėnuo"
               >
@@ -691,14 +708,26 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
           className="px-4 py-2.5 border-t flex gap-1.5 overflow-x-auto"
           style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-elevated)' }}
         >
+          <button
+            type="button"
+            onClick={() => selectMonthYear(12, 2026)}
+            className="px-3 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap cursor-pointer shrink-0 transition-all duration-200"
+            style={{
+              backgroundColor: selectedYear === 2026 && selectedMonth === 12 ? 'var(--accent)' : 'transparent',
+              borderColor: selectedYear === 2026 && selectedMonth === 12 ? 'var(--accent)' : 'var(--border)',
+              color: selectedYear === 2026 && selectedMonth === 12 ? 'var(--accent-contrast)' : 'var(--text-muted)',
+            }}
+          >
+            Gruodis ’26
+          </button>
           {MONTHS_LT.map((name, idx) => {
             const m = idx + 1;
-            const active = m === selectedMonth;
+            const active = selectedYear === YEAR && m === selectedMonth;
             return (
               <button
                 key={name}
                 type="button"
-                onClick={() => selectMonth(m)}
+                onClick={() => selectMonthYear(m, YEAR)}
                 className="px-3 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap cursor-pointer shrink-0 transition-all duration-200"
                 style={{
                   backgroundColor: active ? 'var(--accent)' : 'transparent',
@@ -1092,8 +1121,8 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
               />
               <input
                 type="date"
-                min={toDateKey(YEAR, selectedMonth, 1)}
-                max={toDateKey(YEAR, selectedMonth, daysInMonth)}
+                min={toDateKey(selectedYear, selectedMonth, 1)}
+                max={toDateKey(selectedYear, selectedMonth, daysInMonth)}
                 value={photoDate}
                 onChange={(e) => setPhotoDate(e.target.value)}
                 className="input-field text-sm"

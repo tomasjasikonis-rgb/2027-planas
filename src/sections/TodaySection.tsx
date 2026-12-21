@@ -46,6 +46,8 @@ import {
   getDefault2027Today,
   getMondayWeekdayIndex,
   getWeekKeyForDate,
+  MAX_DATE_KEY,
+  MIN_DATE_KEY,
   parseDateKey,
 } from '../lib/dates2027';
 import { getDayRecord } from '../lib/rhythm';
@@ -300,10 +302,10 @@ export function TodaySection({
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || active?.isContentEditable) return;
       if (document.querySelector('[role="dialog"]')) return;
 
-      if (e.key === 'ArrowLeft' && selectedDate > '2027-01-01') {
+      if (e.key === 'ArrowLeft' && selectedDate > MIN_DATE_KEY) {
         e.preventDefault();
         onChangeDate(addDays(selectedDate, -1));
-      } else if (e.key === 'ArrowRight' && selectedDate < '2027-12-31') {
+      } else if (e.key === 'ArrowRight' && selectedDate < MAX_DATE_KEY) {
         e.preventDefault();
         onChangeDate(addDays(selectedDate, 1));
       } else if ((e.key === 't' || e.key === 'T') && selectedDate !== defaultToday) {
@@ -673,7 +675,7 @@ export function TodaySection({
 
   const handleMoveUndoneToTomorrow = () => {
     const undone = visibleTasks.filter((t) => !t.done);
-    if (undone.length === 0 || selectedDate >= '2027-12-31') return;
+    if (undone.length === 0 || selectedDate >= MAX_DATE_KEY) return;
     const tomorrowKey = addDays(selectedDate, 1);
     const undoneIds = new Set(undone.map((u) => u.id));
     const prevTodayTasks = dayRecord.tasks;
@@ -995,7 +997,7 @@ export function TodaySection({
           <button
             type="button"
             onClick={() => onChangeDate(addDays(selectedDate, -1))}
-            disabled={selectedDate <= '2027-01-01'}
+            disabled={selectedDate <= MIN_DATE_KEY}
             className="h-[38px] w-[38px] rounded-xl border flex items-center justify-center cursor-pointer disabled:opacity-35 hover:bg-[var(--surface-hover)] transition-colors"
             style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)', color: 'var(--text)' }}
             aria-label="Ankstesnė diena"
@@ -1009,7 +1011,7 @@ export function TodaySection({
           <button
             type="button"
             onClick={() => onChangeDate(addDays(selectedDate, 1))}
-            disabled={selectedDate >= '2027-12-31'}
+            disabled={selectedDate >= MAX_DATE_KEY}
             className="h-[38px] w-[38px] rounded-xl border flex items-center justify-center cursor-pointer disabled:opacity-35 hover:bg-[var(--surface-hover)] transition-colors"
             style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)', color: 'var(--text)' }}
             aria-label="Kita diena"
@@ -2130,7 +2132,7 @@ export function TodaySection({
                   <span style={{ color: 'var(--text-muted)' }}>
                     Neįvykdytos užduotys: <strong style={{ color: 'var(--text)' }}>{undoneTasksCount}</strong>
                   </span>
-                  {undoneTasksCount > 0 && selectedDate < '2027-12-31' && (
+                  {undoneTasksCount > 0 && selectedDate < MAX_DATE_KEY && (
                     <button
                       type="button"
                       onClick={handleMoveUndoneToTomorrow}
