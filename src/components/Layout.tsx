@@ -111,8 +111,9 @@ export function Layout({
   const isDarkTheme = colorMode === 'dark';
   const toggleDayNight = () => onChangeColorMode(isDarkTheme ? 'light' : 'dark');
 
-  // Subtilus pelės šviesos atspindys ant interaktyvių kortelių (60fps be React perpiešimų)
+  // Subtilus pelės šviesos atspindys tik kompiuteryje su pele (niekada nestabdo slinkimo telefonuose)
   const handleMainPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== 'mouse') return;
     const card = (e.target as HTMLElement).closest('.card') as HTMLElement | null;
     if (!card) return;
     const rect = card.getBoundingClientRect();
@@ -383,13 +384,13 @@ export function Layout({
 
       {/* Pagrindinė turinio dalis */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Mobilioji viršutinė juosta */}
+        {/* Mobilioji viršutinė juosta (be sunkaus blur – sklandus 60/120fps slinkimas Android) */}
         <header
           className="lg:hidden sticky top-0 z-30 border-b px-4 py-3 flex items-center justify-between gap-2"
           style={{
-            backgroundColor: 'color-mix(in srgb, var(--bg-elevated) 90%, transparent)',
-            backdropFilter: 'blur(12px)',
+            backgroundColor: 'color-mix(in srgb, var(--bg) 96%, var(--surface))',
             borderColor: 'var(--border)',
+            transform: 'translateZ(0)',
           }}
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -545,13 +546,13 @@ export function Layout({
         </main>
       </div>
 
-      {/* Apatinė navigacija (telefonui) */}
+      {/* Apatinė navigacija (telefonui – GPU sluoksnis be sunkaus blur, kad nesilagintų slinkimas) */}
       <nav
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t px-1.5 pt-1.5 pb-safe"
         style={{
-          backgroundColor: 'color-mix(in srgb, var(--bg-elevated) 94%, transparent)',
-          backdropFilter: 'blur(14px)',
+          backgroundColor: 'color-mix(in srgb, var(--bg) 97%, var(--surface))',
           borderColor: 'var(--border)',
+          transform: 'translateZ(0)',
         }}
         aria-label="Apatinė navigacija"
       >
