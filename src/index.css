@@ -1073,7 +1073,36 @@ body::before {
 }
 
 .pb-safe {
-  padding-bottom: max(0.55rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0.65rem, env(safe-area-inset-top));
+}
+
+/* Mobilusis pritaikymas (iPhone 14 Pro / Samsung S21 Ultra ir visi telefonai):
+   16px įvedimo šriftas neleidžia iOS Safari automatiškai priartinti ekrano rašant,
+   o didesnės lietimo zonos ir overscroll-behavior suteikia tikros programėlės pojūtį. */
+@media (max-width: 768px) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+
+  .input-field,
+  input[type="text"],
+  input[type="search"],
+  input[type="time"],
+  input[type="date"],
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  .btn-primary,
+  .btn-ghost {
+    min-height: 40px;
+  }
 }
 
 @keyframes fadeInUp {

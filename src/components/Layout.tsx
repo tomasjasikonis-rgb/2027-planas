@@ -384,18 +384,18 @@ export function Layout({
 
       {/* Pagrindinė turinio dalis */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Mobilioji viršutinė juosta (be sunkaus blur – sklandus 60/120fps slinkimas Android) */}
+        {/* Mobilioji viršutinė juosta (su iPhone Dynamic Island safe-area ir aiškiais nykščio dydžio mygtukais) */}
         <header
-          className="lg:hidden sticky top-0 z-30 border-b px-4 py-3 flex items-center justify-between gap-2"
+          className="lg:hidden sticky top-0 z-30 border-b px-3 pt-safe pb-2.5 flex items-center justify-between gap-2"
           style={{
-            backgroundColor: 'color-mix(in srgb, var(--bg) 96%, var(--surface))',
+            backgroundColor: 'color-mix(in srgb, var(--bg) 97%, var(--surface))',
             borderColor: 'var(--border)',
             transform: 'translateZ(0)',
           }}
         >
           <div className="flex items-center gap-2 min-w-0">
             <div
-              className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border"
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border"
               style={{
                 backgroundColor: 'var(--accent-soft)',
                 borderColor: 'var(--border-strong)',
@@ -404,70 +404,71 @@ export function Layout({
             >
               <Mountain className="w-4 h-4" />
             </div>
-            <p className="font-serif-display text-lg font-semibold leading-none truncate">
-              Aiškumo Metai
-            </p>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
             <div
-              className="inline-flex rounded-xl p-0.5 border"
+              className="inline-flex rounded-xl p-0.5 border h-9 items-center"
               style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)' }}
             >
               <button
                 type="button"
                 onClick={() => onSelectViewMode('as')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-[background-color] duration-150"
+                className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-semibold cursor-pointer transition-[background-color] duration-150 active:scale-95"
                 style={{
                   backgroundColor: viewMode === 'as' ? 'var(--accent)' : 'transparent',
                   color: viewMode === 'as' ? 'var(--accent-contrast)' : 'var(--text-muted)',
                 }}
               >
-                <User className="w-3 h-3" />
-                {scopeLabels.as}
+                <User className="w-3.5 h-3.5 shrink-0" />
+                <span className="max-w-[64px] truncate">{scopeLabels.as}</span>
               </button>
               <button
                 type="button"
                 onClick={() => onSelectViewMode('musu')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-[background-color] duration-150"
+                className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-semibold cursor-pointer transition-[background-color] duration-150 active:scale-95"
                 style={{
                   backgroundColor: viewMode === 'musu' ? 'var(--shared)' : 'transparent',
                   color: viewMode === 'musu' ? 'var(--shared-contrast)' : 'var(--text-muted)',
                 }}
               >
-                <Users className="w-3 h-3" />
-                {scopeLabels.bendras}
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span className="max-w-[64px] truncate">{scopeLabels.bendras}</span>
               </button>
             </div>
+          </div>
 
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={onOpenSearch}
-              className="p-2 rounded-xl border cursor-pointer"
+              className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer active:scale-95"
               style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
               aria-label="Paieška"
             >
-              <Search className="w-3.5 h-3.5" />
+              <Search className="w-4 h-4" />
             </button>
 
             <button
               type="button"
               onClick={toggleDayNight}
-              className="p-2 rounded-xl border cursor-pointer"
+              className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer active:scale-95"
               style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)', color: 'var(--accent)' }}
               aria-label={isDarkTheme ? 'Dienos režimas' : 'Nakties režimas'}
             >
-              {isDarkTheme ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+              {isDarkTheme ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
             </button>
 
             <button
               type="button"
               onClick={onOpenSettings}
-              className="p-2 rounded-xl border cursor-pointer"
+              className="relative w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer active:scale-95"
               style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
               aria-label="Nustatymai"
             >
-              <Settings2 className="w-3.5 h-3.5" />
+              <Settings2 className="w-4 h-4" />
+              <span
+                className="w-2 h-2 rounded-full absolute top-1.5 right-1.5"
+                style={{ backgroundColor: syncStatus === 'synced' ? 'var(--rest)' : 'var(--text-subtle)' }}
+                title={syncStatus === 'synced' ? `Sinchronizuota · ${roomCode}` : 'Vietinis režimas'}
+              />
             </button>
           </div>
         </header>
@@ -546,7 +547,7 @@ export function Layout({
         </main>
       </div>
 
-      {/* Apatinė navigacija (telefonui – GPU sluoksnis be sunkaus blur, kad nesilagintų slinkimas) */}
+      {/* Apatinė navigacija (telefonui – GPU sluoksnis, didelės nykščio lietimo zonos ir iPhone safe-area) */}
       <nav
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t px-1.5 pt-1.5 pb-safe"
         style={{
@@ -565,14 +566,14 @@ export function Layout({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectSection(item.id)}
-                className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors cursor-pointer"
+                className="flex flex-col items-center justify-center gap-1 min-h-[52px] py-1.5 rounded-xl transition-transform duration-150 active:scale-95 cursor-pointer"
                 style={{
                   color: active ? 'var(--accent)' : 'var(--text-muted)',
                   backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
                 }}
               >
                 <Icon className="w-5 h-5" />
-                <span className="text-[10px] font-medium leading-tight truncate max-w-full px-0.5">
+                <span className="text-[10.5px] font-semibold leading-tight truncate max-w-full px-0.5">
                   {item.shortLabel}
                 </span>
               </button>

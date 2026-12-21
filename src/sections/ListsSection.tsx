@@ -242,40 +242,40 @@ export function ListsSection({ data, role, viewMode, onChangeViewMode, onUpdateD
                 <button
                   type="button"
                   onClick={() => onUpdateData((prev) => ({ ...prev, lists: prev.lists.map((l) => (l.id === item.id ? { ...l, done: !l.done } : l)) }))}
-                  className="w-5 h-5 mt-0.5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer"
+                  className="w-6 h-6 sm:w-5 sm:h-5 mt-0.5 rounded-lg sm:rounded-md border flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
                   style={{
                     backgroundColor: item.done ? (isShared ? 'var(--shared)' : 'var(--accent)') : 'transparent',
                     borderColor: item.done ? (isShared ? 'var(--shared)' : 'var(--accent)') : 'var(--border-strong)',
                     color: isShared ? 'var(--shared-contrast)' : 'var(--accent-contrast)',
                   }}
                 >
-                  {item.done && <Check className="w-3.5 h-3.5" />}
+                  {item.done && <Check className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
                 </button>
               )}
               <div className="flex-1 min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className={`text-sm font-semibold ${item.done ? 'line-through' : ''}`}>{item.title}</p>
+                  <p className={`text-[15px] sm:text-sm font-semibold ${item.done ? 'line-through' : ''}`}>{item.title}</p>
                   {typeof item.quantity === 'number' && (
                     <span
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border text-[11px] font-semibold tabular-nums"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border text-xs sm:text-[11px] font-semibold tabular-nums"
                       style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)', color: 'var(--text)' }}
                     >
                       <button
                         type="button"
                         onClick={() => handleStepQuantity(item.id, -1)}
-                        className="p-0.5 rounded hover:bg-[var(--surface-hover)] cursor-pointer"
+                        className="p-1.5 sm:p-0.5 rounded hover:bg-[var(--surface-hover)] active:scale-90 cursor-pointer"
                         aria-label="Sumažinti kiekį"
                       >
-                        <Minus className="w-2.5 h-2.5" />
+                        <Minus className="w-3 h-3 sm:w-2.5 sm:h-2.5" />
                       </button>
                       <span className="px-0.5">{item.quantity} {item.unit || 'vnt'}</span>
                       <button
                         type="button"
                         onClick={() => handleStepQuantity(item.id, 1)}
-                        className="p-0.5 rounded hover:bg-[var(--surface-hover)] cursor-pointer"
+                        className="p-1.5 sm:p-0.5 rounded hover:bg-[var(--surface-hover)] active:scale-90 cursor-pointer"
                         aria-label="Padidinti kiekį"
                       >
-                        <Plus className="w-2.5 h-2.5" />
+                        <Plus className="w-3 h-3 sm:w-2.5 sm:h-2.5" />
                       </button>
                     </span>
                   )}

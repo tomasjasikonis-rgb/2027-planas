@@ -280,20 +280,20 @@ export function TodayExpandedModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 animate-fade-in"
-      style={{ backgroundColor: 'rgba(7, 11, 20, 0.82)', backdropFilter: 'blur(10px)' }}
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-2 sm:p-6 animate-fade-in"
+      style={{ backgroundColor: 'rgba(7, 11, 20, 0.80)' }}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={meta.title}
     >
       <div
-        className="card w-[94vw] max-w-5xl max-h-[88dvh] flex flex-col overflow-hidden"
+        className="card w-full sm:w-[94vw] max-w-5xl max-h-[92dvh] sm:max-h-[88dvh] flex flex-col overflow-hidden"
         style={{ borderColor: 'var(--border-strong)' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Viršutinė modalo antraštė */}
-        <div className="px-5 sm:px-7 py-4 sm:py-5 border-b flex items-start justify-between gap-4 shrink-0" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-elevated)' }}>
+        <div className="px-4 sm:px-7 py-3.5 sm:py-5 border-b flex items-start justify-between gap-3 shrink-0" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-elevated)' }}>
           <div>
             <p className="text-[11px] uppercase tracking-[0.2em] font-semibold" style={{ color: viewMode === 'musu' ? 'var(--shared)' : 'var(--accent)' }}>
               {formatLithuanianDate(selectedDate)} · {viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}
@@ -306,7 +306,7 @@ export function TodayExpandedModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl border cursor-pointer hover:bg-[var(--surface-hover)] shrink-0"
+            className="w-10 h-10 sm:w-auto sm:h-auto sm:p-2 rounded-xl border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)] active:scale-95 shrink-0"
             style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
             aria-label="Uždaryti langą"
           >
@@ -315,7 +315,7 @@ export function TodayExpandedModal({
         </div>
 
         {/* Slenkamas pagrindinis turinys */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-7 space-y-5 sm:space-y-6 pb-safe">
           {/* 1. VIZIJŲ LENTA (pilnas valdymas: įkelti, peržiūrėti, pervadinti, keisti Aš/Mūsų, ištrinti) */}
           {cardId === 'vision' && (
             <div className="space-y-6">

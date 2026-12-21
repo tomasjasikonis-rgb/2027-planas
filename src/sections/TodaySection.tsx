@@ -1049,17 +1049,17 @@ export function TodaySection({
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => onChangeDate(addDays(selectedDate, -1))}
             disabled={selectedDate <= MIN_DATE_KEY}
-            className="h-[38px] w-[38px] rounded-xl border flex items-center justify-center cursor-pointer disabled:opacity-35 hover:bg-[var(--surface-hover)] transition-colors"
+            className="h-11 w-11 sm:h-[38px] sm:w-[38px] rounded-xl border flex items-center justify-center cursor-pointer disabled:opacity-35 hover:bg-[var(--surface-hover)] active:scale-95 transition-all shrink-0"
             style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)', color: 'var(--text)' }}
             aria-label="Ankstesnė diena"
             title="Ankstesnė diena (←)"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-4.5 h-4.5 sm:w-4 sm:h-4" />
           </button>
 
           <MiniCalendarPopover selectedDate={selectedDate} onSelectDate={onChangeDate} data={data} />
@@ -1068,18 +1068,18 @@ export function TodaySection({
             type="button"
             onClick={() => onChangeDate(addDays(selectedDate, 1))}
             disabled={selectedDate >= MAX_DATE_KEY}
-            className="h-[38px] w-[38px] rounded-xl border flex items-center justify-center cursor-pointer disabled:opacity-35 hover:bg-[var(--surface-hover)] transition-colors"
+            className="h-11 w-11 sm:h-[38px] sm:w-[38px] rounded-xl border flex items-center justify-center cursor-pointer disabled:opacity-35 hover:bg-[var(--surface-hover)] active:scale-95 transition-all shrink-0"
             style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)', color: 'var(--text)' }}
             aria-label="Kita diena"
             title="Kita diena (→)"
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-4.5 h-4.5 sm:w-4 sm:h-4" />
           </button>
 
           <button
             type="button"
             onClick={() => onChangeDate(defaultToday)}
-            className="h-[38px] px-3.5 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
+            className="h-11 sm:h-[38px] px-3 sm:px-3.5 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer transition-all hover:bg-[var(--surface-hover)] active:scale-95 whitespace-nowrap shrink-0"
             style={{
               backgroundColor: selectedDate === defaultToday ? 'var(--accent-soft)' : 'var(--bg-elevated)',
               borderColor: selectedDate === defaultToday ? 'var(--accent)' : 'var(--border)',
@@ -1087,7 +1087,8 @@ export function TodaySection({
             }}
             title="Grįžti į šiandieną (T)"
           >
-            Grįžti į šiandieną
+            <span className="sm:hidden">Šiandien</span>
+            <span className="hidden sm:inline">Grįžti į šiandieną</span>
           </button>
         </div>
       </div>
@@ -1310,7 +1311,7 @@ export function TodaySection({
                                   setDragTaskId(null);
                                   setDragOverSlot(null);
                                 }}
-                                className={`group flex flex-wrap sm:flex-nowrap items-start gap-x-2 gap-y-1 py-1.5 px-2 rounded-xl transition-all hover:bg-[var(--surface-hover)] min-w-0 ${
+                                className={`group flex flex-wrap sm:flex-nowrap items-start gap-x-2 gap-y-1.5 py-2.5 sm:py-1.5 px-2.5 sm:px-2 rounded-xl transition-all hover:bg-[var(--surface-hover)] active:bg-[var(--surface-hover)] min-w-0 ${
                                   dragTaskId === task.id ? 'opacity-45 scale-[0.99]' : ''
                                 }`}
                               >
@@ -1343,7 +1344,7 @@ export function TodaySection({
                                 <button
                                   type="button"
                                   onClick={() => handleToggleTask(task)}
-                                  className={`flex-1 min-w-[110px] sm:min-w-0 text-left text-xs sm:text-[13px] leading-snug cursor-pointer line-clamp-2 break-words ${
+                                  className={`flex-1 min-w-[110px] sm:min-w-0 text-left text-sm sm:text-[13px] leading-snug cursor-pointer line-clamp-2 break-words ${
                                     task.done ? 'line-through opacity-55' : 'font-medium'
                                   }`}
                                   title={task.text}
@@ -1422,12 +1423,12 @@ export function TodaySection({
                                   <button
                                     type="button"
                                     onClick={() => startEditTask(task)}
-                                    className="opacity-60 group-hover:opacity-100 p-1 rounded cursor-pointer transition-opacity hover:bg-[var(--surface)]"
+                                    className="opacity-75 sm:opacity-60 group-hover:opacity-100 p-2 sm:p-1 rounded-lg cursor-pointer transition-opacity hover:bg-[var(--surface)]"
                                     style={{ color: 'var(--text-muted)' }}
                                     aria-label="Redaguoti užduotį"
                                     title="Redaguoti / priminimas"
                                   >
-                                    <Edit3 className="w-3 h-3" />
+                                    <Edit3 className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                                   </button>
                                 </div>
                               </div>
@@ -1544,7 +1545,7 @@ export function TodaySection({
                                 setSlotPriority('normal');
                                 setSlotScope(viewMode === 'musu' ? 'bendras' : 'as');
                               }}
-                              className="w-full text-left px-2 py-1 text-xs cursor-pointer transition-colors hover:text-[var(--text)]"
+                              className="w-full text-left px-2.5 py-2.5 sm:px-2 sm:py-1 rounded-xl text-sm sm:text-xs font-medium sm:font-normal cursor-pointer transition-colors hover:text-[var(--text)] active:bg-[var(--surface-hover)]"
                               style={{ color: 'var(--text-subtle)' }}
                             >
                               + {slot.addPlaceholder}

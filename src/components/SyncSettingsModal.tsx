@@ -260,7 +260,7 @@ export function SyncSettingsModal({
               })}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <div className="grid grid-cols-2 gap-2.5 pt-1 items-end">
               <div>
                 <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>
                   Rodomas vardas („Aš“)
@@ -289,7 +289,7 @@ export function SyncSettingsModal({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <div className="grid grid-cols-2 gap-2.5 pt-1 items-end">
               <div>
                 <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>
                   Asmeninės žymos pavadinimas

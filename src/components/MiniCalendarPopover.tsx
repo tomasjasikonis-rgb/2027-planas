@@ -86,7 +86,7 @@ export function MiniCalendarPopover({ selectedDate, onSelectDate, data }: MiniCa
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="h-[38px] inline-flex items-center gap-2 px-3 rounded-xl border text-xs sm:text-sm font-medium tabular-nums cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
+        className="h-11 sm:h-[38px] flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-3.5 sm:px-3 rounded-xl border text-sm font-medium tabular-nums cursor-pointer transition-colors hover:bg-[var(--surface-hover)] active:scale-[0.98]"
         style={{
           backgroundColor: 'var(--bg-elevated)',
           borderColor: open ? 'var(--accent)' : 'var(--border)',
@@ -95,13 +95,13 @@ export function MiniCalendarPopover({ selectedDate, onSelectDate, data }: MiniCa
         aria-expanded={open}
         aria-label="Atverti mini kalendorių"
       >
-        <Calendar className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+        <Calendar className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
         <span>{selectedDate}</span>
       </button>
 
       {open && (
         <div
-          className="absolute right-0 mt-2 w-[280px] rounded-2xl border p-3.5 z-50 animate-fade-in"
+          className="fixed inset-x-3 top-20 sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2 mx-auto max-w-[320px] sm:w-[280px] rounded-2xl border p-4 sm:p-3.5 z-50 animate-fade-in"
           style={{
             backgroundColor: 'color-mix(in srgb, var(--bg) 92%, var(--surface))',
             backdropFilter: 'blur(20px)',
@@ -164,7 +164,7 @@ export function MiniCalendarPopover({ selectedDate, onSelectDate, data }: MiniCa
                     onSelectDate(dk);
                     setOpen(false);
                   }}
-                  className="relative h-8 rounded-lg text-xs font-medium tabular-nums flex items-center justify-center cursor-pointer transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                  className="relative h-10 sm:h-8 rounded-lg text-sm sm:text-xs font-medium tabular-nums flex items-center justify-center cursor-pointer transition-colors hover:bg-[var(--surface-hover)] active:scale-95 disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                   style={{
                     backgroundColor: isSelected ? 'var(--accent)' : isToday ? 'var(--accent-soft)' : 'transparent',
                     color: isSelected ? 'var(--accent-contrast)' : isToday ? 'var(--accent)' : 'var(--text)',
