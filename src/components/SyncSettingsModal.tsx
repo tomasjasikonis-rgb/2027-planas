@@ -71,6 +71,7 @@ export function SyncSettingsModal({
 }: SyncSettingsModalProps) {
   const [roomInput, setRoomInput] = useState(roomCode);
   const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [pendingImport, setPendingImport] = useState<{ data: AppData; summary: string } | null>(null);
   const [importFeedback, setImportFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -120,6 +121,18 @@ export function SyncSettingsModal({
       await navigator.clipboard.writeText(roomCode);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCopyInviteLink = async () => {
+    if (!roomCode) return;
+    try {
+      const inviteUrl = `${window.location.origin}${window.location.pathname}?kambarys=${encodeURIComponent(roomCode)}`;
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2200);
     } catch {
       // ignore
     }
@@ -356,10 +369,14 @@ export function SyncSettingsModal({
                   Aktyvus kambarys: <strong style={{ color: 'var(--text)' }}>{roomCode}</strong>
                   {lastSyncedAt && <> · {new Date(lastSyncedAt).toLocaleTimeString('lt-LT', { hour: '2-digit', minute: '2-digit' })}</>}
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button type="button" onClick={handleCopyCode} className="btn-ghost !py-1 !px-2.5 !text-xs">
                     {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     {copied ? 'Nukopijuota' : 'Kopijuoti kodą'}
+                  </button>
+                  <button type="button" onClick={handleCopyInviteLink} className="btn-ghost !py-1 !px-2.5 !text-xs">
+                    {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedLink ? 'Nuoroda nukopijuota' : 'Pakvietimo nuoroda'}
                   </button>
                   {firebaseAvailable && (
                     <button type="button" onClick={onForceSync} className="btn-ghost !py-1 !px-2.5 !text-xs">

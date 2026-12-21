@@ -62,7 +62,8 @@ export interface RoomDocEnvelope {
 export function subscribeToRoom(
   roomCode: string,
   onRemoteData: (data: AppData, updatedBy: PersonRole) => void,
-  onStatus: (status: 'synced' | 'offline' | 'error', message?: string) => void
+  onStatus: (status: 'synced' | 'offline' | 'error', message?: string) => void,
+  onMissingRoom?: () => void
 ): Unsubscribe | null {
   const db = getDb();
   const normalized = normalizeRoomCode(roomCode);
@@ -83,6 +84,8 @@ export function subscribeToRoom(
             return;
           }
         }
+      } else if (!snapshot.metadata.fromCache) {
+        onMissingRoom?.();
       }
       onStatus(snapshot.metadata.fromCache ? 'offline' : 'synced');
     },

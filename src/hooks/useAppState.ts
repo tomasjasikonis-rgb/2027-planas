@@ -22,7 +22,25 @@ export function useAppState() {
   const [data, setData] = useState<AppData>(() => loadAppData());
   const [theme, setThemeState] = useState<ThemeId>(() => loadTheme());
   const [colorMode, setColorModeState] = useState<ColorMode>(() => loadColorMode());
-  const [syncConfig, setSyncConfigState] = useState<SyncConfig>(() => loadSyncConfig());
+  const [syncConfig, setSyncConfigState] = useState<SyncConfig>(() => {
+    const base = loadSyncConfig();
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = normalizeRoomCode(params.get('kambarys') ?? params.get('room') ?? '');
+      if (isValidRoomCode(fromUrl)) {
+        const merged = { ...base, roomCode: fromUrl };
+        saveSyncConfig(merged);
+        params.delete('kambarys');
+        params.delete('room');
+        const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+        return merged;
+      }
+    } catch {
+      // ignore URL errors
+    }
+    return base;
+  });
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
     isFirebaseConfigured() && isValidRoomCode(normalizeRoomCode(loadSyncConfig().roomCode))
       ? 'connecting'
@@ -30,13 +48,16 @@ export function useAppState() {
   );
   const [syncMessage, setSyncMessage] = useState<string>('');
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [localDirtyTick, setLocalDirtyTick] = useState<number>(0);
 
   const firebaseAvailable = isFirebaseConfigured();
-  const skipNextPushRef = useRef(false);
+  const awaitingInitialRoomSyncRef = useRef<boolean>(false);
   const pushTimerRef = useRef<number | null>(null);
   const latestDataRef = useRef<AppData>(data);
+  const latestRoleRef = useRef<PersonRole>(syncConfig.role);
 
   latestDataRef.current = data;
+  latestRoleRef.current = syncConfig.role;
 
   useEffect(() => {
     applyThemeAndMode(theme, colorMode);
@@ -81,19 +102,17 @@ export function useAppState() {
       saveAppData(next);
       return next;
     });
+    setLocalDirtyTick((t) => t + 1);
   }, []);
 
   useEffect(() => {
-    if (skipNextPushRef.current) {
-      skipNextPushRef.current = false;
-      return;
-    }
+    if (localDirtyTick === 0) return;
     const code = normalizeRoomCode(syncConfig.roomCode);
     if (!firebaseAvailable || !isValidRoomCode(code)) return;
 
     if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
     pushTimerRef.current = window.setTimeout(async () => {
-      const result = await pushRoomData(code, latestDataRef.current, syncConfig.role);
+      const result = await pushRoomData(code, latestDataRef.current, latestRoleRef.current);
       if (result.ok) {
         setSyncStatus('synced');
         setSyncMessage('');
@@ -102,12 +121,12 @@ export function useAppState() {
         setSyncStatus('error');
         setSyncMessage(result.error ?? 'Sinchronizacijos klaida.');
       }
-    }, 650);
+    }, 450);
 
     return () => {
       if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
     };
-  }, [data, firebaseAvailable, syncConfig.roomCode, syncConfig.role]);
+  }, [localDirtyTick, firebaseAvailable, syncConfig.roomCode]);
 
   useEffect(() => {
     const code = normalizeRoomCode(syncConfig.roomCode);
@@ -117,14 +136,18 @@ export function useAppState() {
     }
 
     setSyncStatus('connecting');
+    awaitingInitialRoomSyncRef.current = true;
     const unsub = subscribeToRoom(
       code,
       (remoteData) => {
-        if (
+        const isInitialPull = awaitingInitialRoomSyncRef.current;
+        awaitingInitialRoomSyncRef.current = false;
+        const shouldAdopt =
+          isInitialPull ||
           !latestDataRef.current.updatedAt ||
-          remoteData.updatedAt > latestDataRef.current.updatedAt
-        ) {
-          skipNextPushRef.current = true;
+          (remoteData.updatedAt && remoteData.updatedAt > latestDataRef.current.updatedAt);
+
+        if (shouldAdopt) {
           saveAppData(remoteData);
           setData(remoteData);
         }
@@ -134,6 +157,20 @@ export function useAppState() {
         setSyncStatus(status);
         setSyncMessage(message ?? '');
         if (status === 'synced') setLastSyncedAt(new Date().toISOString());
+      },
+      () => {
+        // Kambarys debesyje dar nesukurtas – inicijuojame jį dabartiniais duomenimis
+        awaitingInitialRoomSyncRef.current = false;
+        void pushRoomData(code, latestDataRef.current, latestRoleRef.current).then((res) => {
+          if (res.ok) {
+            setSyncStatus('synced');
+            setSyncMessage('');
+            setLastSyncedAt(new Date().toISOString());
+          } else {
+            setSyncStatus('error');
+            setSyncMessage(res.error ?? 'Nepavyko sukurti kambario debesyje.');
+          }
+        });
       }
     );
     return () => {
@@ -160,12 +197,14 @@ export function useAppState() {
     const clean = createEmptyAppData();
     saveAppData(clean);
     setData(clean);
+    setLocalDirtyTick((t) => t + 1);
   }, []);
 
   const restoreDemoData = useCallback(() => {
     const demo = createDemoAppData();
     saveAppData(demo);
     setData(demo);
+    setLocalDirtyTick((t) => t + 1);
   }, []);
 
   return {
