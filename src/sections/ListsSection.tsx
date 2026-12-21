@@ -4,6 +4,13 @@ import { AppData, PersonRole, SharedListCategory, ViewMode, VisibilityScope } fr
 import { createId } from '../lib/storage';
 import { ScopeBadge, ScopeFilterTabs, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 
+function splitCommaItems(raw: string): string[] {
+  return raw
+    .split(/(?:,(?!\d)|(?<!\d),)|\n|;/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
 function parseSmartQuantity(raw: string): { title: string; quantity?: number; unit?: string } {
   const trimmed = raw.trim();
   const match = trimmed.match(/^(.*?)\s+(\d+(?:[.,]\d+)?)\s*(vnt|kg|g|l|ml|pak|but|v\.|dėž)\.?$/i);
@@ -64,28 +71,33 @@ export function ListsSection({ data, role, viewMode, onChangeViewMode, onUpdateD
     [visibleItems]
   );
 
+  const pendingChunks = useMemo(() => {
+    if (!title.trim()) return [];
+    const chunks = category === 'pastabos' ? [title.trim()] : splitCommaItems(title);
+    return chunks.map((chunk) => (category === 'pirkiniai' ? parseSmartQuantity(chunk) : { title: chunk }));
+  }, [title, category]);
+
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
-    const parsed = category === 'pirkiniai' ? parseSmartQuantity(title) : { title: title.trim() };
+    if (pendingChunks.length === 0) return;
+    const baseMs = Date.now();
+    const sharedDetails = details.trim();
+    const newItems = pendingChunks.map((parsed, idx) => ({
+      id: createId(`lst${idx}`),
+      category,
+      title: parsed.title,
+      details: sharedDetails,
+      tag: '',
+      done: false,
+      quantity: parsed.quantity,
+      unit: parsed.unit,
+      scope,
+      owner: role,
+      createdAt: new Date(baseMs + (pendingChunks.length - idx)).toISOString(),
+    }));
     onUpdateData((prev) => ({
       ...prev,
-      lists: [
-        {
-          id: createId('lst'),
-          category,
-          title: parsed.title,
-          details: details.trim(),
-          tag: '',
-          done: false,
-          quantity: parsed.quantity,
-          unit: parsed.unit,
-          scope,
-          owner: role,
-          createdAt: new Date().toISOString(),
-        },
-        ...prev.lists,
-      ],
+      lists: [...newItems, ...prev.lists],
     }));
     if (scope === 'bendras' && viewMode === 'as') onChangeViewMode('musu');
     setTitle('');
@@ -151,9 +163,27 @@ export function ListsSection({ data, role, viewMode, onChangeViewMode, onUpdateD
             <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={catMeta.placeholder} className="input-field flex-1" />
             <div className="flex items-center justify-between sm:justify-end gap-2">
               <ScopeSelector value={scope} onChange={setScope} compact />
-              <button type="submit" disabled={!title.trim()} className="btn-primary shrink-0"><Plus className="w-4 h-4" />Pridėti</button>
+              <button type="submit" disabled={pendingChunks.length === 0} className="btn-primary shrink-0">
+                <Plus className="w-4 h-4" />
+                {pendingChunks.length > 1 ? `Pridėti (${pendingChunks.length})` : 'Pridėti'}
+              </button>
             </div>
           </div>
+          {pendingChunks.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] animate-fade-in" style={{ color: 'var(--text-muted)' }}>
+              <span>Bus sukurta atskirų punktų ({pendingChunks.length}):</span>
+              {pendingChunks.map((p, idx) => (
+                <span
+                  key={`${p.title}-${idx}`}
+                  className="px-2 py-0.5 rounded-lg border font-medium"
+                  style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                >
+                  {p.title}
+                  {typeof p.quantity === 'number' ? ` · ${p.quantity} ${p.unit || 'vnt'}` : ''}
+                </span>
+              ))}
+            </div>
+          )}
           <div className="flex flex-col sm:flex-row gap-2">
             <input type="text" value={details} onChange={(e) => setDetails(e.target.value)} placeholder="Pastaba arba aprašymas (nebūtina)..." className="input-field text-sm flex-1" />
             <div className="relative sm:w-52">
@@ -164,7 +194,7 @@ export function ListsSection({ data, role, viewMode, onChangeViewMode, onUpdateD
           {category === 'pirkiniai' && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
               <p className="text-[11px]" style={{ color: 'var(--text-subtle)' }}>
-                Patarimas: įrašykite kiekį pabaigoje, pvz. <strong>„Pienas 2vnt“</strong> arba <strong>„Obuoliai 1.5kg“</strong> — kiekis išsiskirs automatiškai.
+                Patarimas: atskirkite prekes <strong>kableliu</strong> (pvz. <strong>„Pienas 2vnt, Obuoliai 1,5kg, Duona“</strong>) — kiekviena atsiras kaip atskiras punktas.
               </p>
               {completedVisibleCount > 0 && (
                 <button
