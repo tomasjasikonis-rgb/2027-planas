@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronLeft, ChevronRight, Clock, Coffee, Edit3, Plus, Trash2, X } from 'lucide-react';
-import { AppData, PersonRole, ViewMode, VisibilityScope, WeeklyItem } from '../types';
+import { ArrowUpRight, CalendarCheck2, CalendarPlus, Check, ChevronLeft, ChevronRight, Clock, Coffee, Edit3, Plus, Trash2, X } from 'lucide-react';
+import { AppData, DailyTask, PersonRole, TimeSlotId, ViewMode, VisibilityScope, WeeklyItem } from '../types';
 import { getDefault2027Today, getWeekByKey, getWeekKeyForDate, WEEKDAYS_FULL_LT, WEEKDAYS_SHORT_LT, WEEKS_2027 } from '../lib/dates2027';
+import { getDayRecord } from '../lib/rhythm';
 import { createId } from '../lib/storage';
 import { ScopeBadge, ScopeFilterTabs, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 
@@ -14,9 +15,10 @@ interface WeekSectionProps {
   selectedWeekKey: string;
   onChangeWeekKey: (weekKey: string) => void;
   onUpdateData: (updater: (prev: AppData) => AppData) => void;
+  onOpenDateInToday: (dateKey: string) => void;
 }
 
-export function WeekSection({ data, role, viewMode, onChangeViewMode, selectedWeekKey, onChangeWeekKey, onUpdateData }: WeekSectionProps) {
+export function WeekSection({ data, role, viewMode, onChangeViewMode, selectedWeekKey, onChangeWeekKey, onUpdateData, onOpenDateInToday }: WeekSectionProps) {
   const scopeLabels = useScopeLabels();
   const [addingDayIndex, setAddingDayIndex] = useState<number | null>(null);
   const [newTitle, setNewTitle] = useState('');
@@ -53,6 +55,45 @@ export function WeekSection({ data, role, viewMode, onChangeViewMode, selectedWe
   });
 
   const completedCount = weekItems.filter((i) => i.done).length;
+
+  const inferSlotFromTime = (timeHint?: string): TimeSlotId => {
+    const match = (timeHint ?? '').match(/(\d{1,2})/);
+    if (!match) return 'diena';
+    const hour = Number(match[1]);
+    if (hour < 12) return 'rytas';
+    if (hour >= 18) return 'vakaras';
+    return 'diena';
+  };
+
+  const isItemInDay = (item: WeeklyItem, dateKey: string): boolean => {
+    const tasks = data.days[dateKey]?.tasks ?? [];
+    return tasks.some((t) => t.sourceWeeklyId === item.id || t.text.trim().toLowerCase() === item.title.trim().toLowerCase());
+  };
+
+  const handleSendToDay = (item: WeeklyItem, dateKey: string) => {
+    if (isItemInDay(item, dateKey)) {
+      onOpenDateInToday(dateKey);
+      return;
+    }
+    const newTask: DailyTask = {
+      id: createId('tsk'),
+      text: item.title,
+      done: item.done,
+      scope: item.scope,
+      owner: item.owner,
+      timeSlot: inferSlotFromTime(item.timeHint),
+      reminderTime: /^\d{2}:\d{2}$/.test(item.timeHint.trim()) ? item.timeHint.trim() : undefined,
+      priority: 'normal',
+      sourceWeeklyId: item.id,
+    };
+    onUpdateData((prev) => {
+      const rec = getDayRecord(prev, dateKey);
+      return {
+        ...prev,
+        days: { ...prev.days, [dateKey]: { ...rec, tasks: [...rec.tasks, newTask] } },
+      };
+    });
+  };
 
   const handleOpenAdd = (dayIndex: number) => {
     setAddingDayIndex(dayIndex);
@@ -176,15 +217,21 @@ export function WeekSection({ data, role, viewMode, onChangeViewMode, selectedWe
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2 pb-2.5 border-b" style={{ borderColor: 'var(--border)' }}>
-                  <div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenDateInToday(day.dateKey)}
+                    className="text-left group/day cursor-pointer"
+                    title="Atverti šią dieną „Šiandiena“ skiltyje"
+                  >
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-bold uppercase tracking-wider" style={{ color: isToday ? 'var(--accent)' : 'var(--text-muted)' }}>
                         {WEEKDAYS_SHORT_LT[day.dayIndex]}
                       </span>
                       <span className="xl:hidden text-xs font-medium" style={{ color: 'var(--text-subtle)' }}>· {WEEKDAYS_FULL_LT[day.dayIndex]}</span>
+                      <ArrowUpRight className="w-3 h-3 opacity-0 group-hover/day:opacity-80 transition-opacity" style={{ color: 'var(--accent)' }} />
                     </div>
-                    <p className="text-sm font-semibold mt-0.5">{day.labelShort}</p>
-                  </div>
+                    <p className="text-sm font-semibold mt-0.5 group-hover/day:underline">{day.labelShort}</p>
+                  </button>
                   <div className="flex items-center gap-1">
                     {isRest && <span className="p-1 rounded-lg" style={{ backgroundColor: 'var(--rest-soft)', color: 'var(--rest)' }}><Coffee className="w-3.5 h-3.5" /></span>}
                     <button
@@ -241,14 +288,31 @@ export function WeekSection({ data, role, viewMode, onChangeViewMode, selectedWe
                             </button>
                             <p className={`text-xs font-medium leading-snug flex-1 break-words ${item.done ? 'line-through opacity-60' : ''}`}>{item.title}</p>
                           </div>
-                          <div className="flex items-center justify-between gap-1 pt-0.5">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {item.timeHint && <span className="inline-flex items-center gap-1 text-[10px]" style={{ color: 'var(--text-muted)' }}><Clock className="w-2.5 h-2.5" />{item.timeHint}</span>}
+                          <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
+                            <div className="flex items-center gap-1 flex-wrap min-w-0">
+                              {item.timeHint && <span className="inline-flex items-center gap-0.5 text-[10px]" style={{ color: 'var(--text-muted)' }}><Clock className="w-2.5 h-2.5 shrink-0" />{item.timeHint}</span>}
                               <ScopeBadge scope={item.scope} />
                             </div>
-                            <div className="flex items-center gap-0.5">
-                              <button type="button" onClick={() => setEditingItem({ ...item })} className="p-1 rounded opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--text-muted)' }}><Edit3 className="w-3 h-3" /></button>
-                              <button type="button" onClick={() => handleDeleteItem(item.id)} className="p-1 rounded opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--danger)' }}><Trash2 className="w-3 h-3" /></button>
+                            <div className="flex items-center gap-0.5 ml-auto shrink-0">
+                              {(() => {
+                                const linked = isItemInDay(item, day.dateKey);
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSendToDay(item, day.dateKey)}
+                                    className="inline-flex items-center gap-1 p-1 rounded-md text-[10px] font-semibold cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
+                                    style={{
+                                      color: linked ? 'var(--rest)' : 'var(--accent)',
+                                      backgroundColor: linked ? 'var(--rest-soft)' : 'transparent',
+                                    }}
+                                    title={linked ? 'Jau įtraukta į šios dienos planą · Atverti dieną' : 'Įtraukti į šios dienos „Šiandiena“ planą'}
+                                  >
+                                    {linked ? <CalendarCheck2 className="w-3 h-3" /> : <CalendarPlus className="w-3 h-3" />}
+                                  </button>
+                                );
+                              })()}
+                              <button type="button" onClick={() => setEditingItem({ ...item })} className="p-1 rounded opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--text-muted)' }} title="Redaguoti"><Edit3 className="w-3 h-3" /></button>
+                              <button type="button" onClick={() => handleDeleteItem(item.id)} className="p-1 rounded opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--danger)' }} title="Ištrinti"><Trash2 className="w-3 h-3" /></button>
                             </div>
                           </div>
                         </li>

@@ -3,12 +3,14 @@ import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   Bell,
+  CalendarPlus,
   Check,
   ChevronLeft,
   ChevronRight,
   Droplets,
   Edit3,
   Flame,
+  GripVertical,
   Heart,
   ImagePlus,
   Maximize2,
@@ -43,8 +45,8 @@ import {
   formatLithuanianDate,
   getDefault2027Today,
   getMondayWeekdayIndex,
+  getWeekKeyForDate,
   parseDateKey,
-  WEEKDAYS_FULL_LT,
 } from '../lib/dates2027';
 import { getDayRecord } from '../lib/rhythm';
 import { createId, getRoleDisplayName } from '../lib/storage';
@@ -204,7 +206,8 @@ export function TodaySection({
   const dayRecord = getDayRecord(data, selectedDate);
   const log = dayRecord.byPerson[role];
   const { month: selectedMonth } = parseDateKey(selectedDate);
-  const weekdayLabel = WEEKDAYS_FULL_LT[getMondayWeekdayIndex(selectedDate)];
+  const selectedWeekKey = getWeekKeyForDate(selectedDate);
+  const selectedDayIndex = getMondayWeekdayIndex(selectedDate);
 
   // Didelis 85–90% išplėstinis kortelės langas (kaip Nustatymai)
   const [expandedCard, setExpandedCard] = useState<ExpandedCardId>(null);
@@ -239,8 +242,9 @@ export function TodaySection({
   const [slotPriority, setSlotPriority] = useState<TaskPriority>('normal');
   const [slotScope, setSlotScope] = useState<VisibilityScope>(viewMode === 'musu' ? 'bendras' : 'as');
 
-  const [quickTaskText, setQuickTaskText] = useState('');
-  const [quickTaskScope, setQuickTaskScope] = useState<VisibilityScope>(viewMode === 'musu' ? 'bendras' : 'as');
+  // Užduočių pertempimas pele tarp Ryto / Dienos / Vakaro
+  const [dragTaskId, setDragTaskId] = useState<string | null>(null);
+  const [dragOverSlot, setDragOverSlot] = useState<TimeSlotId | null>(null);
 
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<{
@@ -283,10 +287,33 @@ export function TodaySection({
 
   useEffect(() => {
     const nextDefaultScope: VisibilityScope = viewMode === 'musu' ? 'bendras' : 'as';
-    setQuickTaskScope(nextDefaultScope);
     setSlotScope(nextDefaultScope);
     setQuoteScope(nextDefaultScope);
   }, [viewMode]);
+
+  // Klaviatūros trumpiniai: ← / → keičia dienas, T grąžina į šiandieną (tik kai nerašoma teksto lauke)
+  useEffect(() => {
+    const onNavKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || expandedCard || visionLightbox) return;
+      const active = document.activeElement as HTMLElement | null;
+      const tag = active?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || active?.isContentEditable) return;
+      if (document.querySelector('[role="dialog"]')) return;
+
+      if (e.key === 'ArrowLeft' && selectedDate > '2027-01-01') {
+        e.preventDefault();
+        onChangeDate(addDays(selectedDate, -1));
+      } else if (e.key === 'ArrowRight' && selectedDate < '2027-12-31') {
+        e.preventDefault();
+        onChangeDate(addDays(selectedDate, 1));
+      } else if ((e.key === 't' || e.key === 'T') && selectedDate !== defaultToday) {
+        e.preventDefault();
+        onChangeDate(defaultToday);
+      }
+    };
+    window.addEventListener('keydown', onNavKey);
+    return () => window.removeEventListener('keydown', onNavKey);
+  }, [selectedDate, defaultToday, onChangeDate, expandedCard, visionLightbox]);
 
   useEffect(() => {
     const hasOpenOverlayOrForm =
@@ -429,6 +456,72 @@ export function TodaySection({
   const partnerPct = partnerTasks.length > 0 ? Math.round((partnerDone / partnerTasks.length) * 100) : 0;
   const cheerSent = Boolean(data.partnerCheersSent?.[selectedDate]);
   const showPartnerBanner = !bannerDismissed && partnerTasks.length > 0 && partnerPct >= 50;
+
+  // Savaitės plano darbai šiai dienai, kurie dar neįtraukti į „Dienos planą“
+  const unlinkedWeekItems = useMemo(() => {
+    const linkedIds = new Set(dayRecord.tasks.map((t) => t.sourceWeeklyId).filter(Boolean));
+    const existingTexts = new Set(dayRecord.tasks.map((t) => t.text.trim().toLowerCase()));
+    return data.weeklyItems.filter((item) => {
+      if (item.weekKey !== selectedWeekKey || item.dayIndex !== selectedDayIndex) return false;
+      const visible =
+        viewMode === 'as'
+          ? item.scope === 'as' && item.owner === role
+          : (item.scope === 'as' && item.owner === role) || item.scope === 'bendras';
+      if (!visible) return false;
+      return !linkedIds.has(item.id) && !existingTexts.has(item.title.trim().toLowerCase());
+    });
+  }, [data.weeklyItems, dayRecord.tasks, selectedWeekKey, selectedDayIndex, viewMode, role]);
+
+  const inferSlotFromTime = (timeHint?: string): TimeSlotId => {
+    const match = (timeHint ?? '').match(/(\d{1,2})/);
+    if (!match) return 'diena';
+    const hour = Number(match[1]);
+    if (hour < 12) return 'rytas';
+    if (hour >= 18) return 'vakaras';
+    return 'diena';
+  };
+
+  const handleImportWeekItemToDay = (weekItemId: string) => {
+    const item = data.weeklyItems.find((w) => w.id === weekItemId);
+    if (!item) return;
+    const slot = inferSlotFromTime(item.timeHint);
+    const newTask: DailyTask = {
+      id: createId('tsk'),
+      text: item.title,
+      done: item.done,
+      scope: item.scope,
+      owner: item.owner,
+      timeSlot: slot,
+      reminderTime: /^\d{2}:\d{2}$/.test(item.timeHint.trim()) ? item.timeHint.trim() : undefined,
+      priority: 'normal',
+      sourceWeeklyId: item.id,
+    };
+    onUpdateData((prev) => {
+      const rec = getDayRecord(prev, selectedDate);
+      return {
+        ...prev,
+        days: { ...prev.days, [selectedDate]: { ...rec, tasks: [...rec.tasks, newTask] } },
+      };
+    });
+  };
+
+  const handleMoveTaskToSlot = (taskId: string, targetSlot: TimeSlotId) => {
+    onUpdateData((prev) => {
+      const rec = getDayRecord(prev, selectedDate);
+      const target = rec.tasks.find((t) => t.id === taskId);
+      if (!target || (target.timeSlot ?? 'diena') === targetSlot) return prev;
+      return {
+        ...prev,
+        days: {
+          ...prev.days,
+          [selectedDate]: {
+            ...rec,
+            tasks: rec.tasks.map((t) => (t.id === taskId ? { ...t, timeSlot: targetSlot } : t)),
+          },
+        },
+      };
+    });
+  };
 
   // Užduočių veiksmai
   const addTask = (payload: {
@@ -906,6 +999,7 @@ export function TodaySection({
             className="h-[38px] w-[38px] rounded-xl border flex items-center justify-center cursor-pointer disabled:opacity-35 hover:bg-[var(--surface-hover)] transition-colors"
             style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)', color: 'var(--text)' }}
             aria-label="Ankstesnė diena"
+            title="Ankstesnė diena (←)"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -919,6 +1013,7 @@ export function TodaySection({
             className="h-[38px] w-[38px] rounded-xl border flex items-center justify-center cursor-pointer disabled:opacity-35 hover:bg-[var(--surface-hover)] transition-colors"
             style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)', color: 'var(--text)' }}
             aria-label="Kita diena"
+            title="Kita diena (→)"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -932,6 +1027,7 @@ export function TodaySection({
               borderColor: selectedDate === defaultToday ? 'var(--accent)' : 'var(--border)',
               color: selectedDate === defaultToday ? 'var(--accent)' : 'var(--text)',
             }}
+            title="Grįžti į šiandieną (T)"
           >
             Grįžti į šiandieną
           </button>
@@ -940,10 +1036,10 @@ export function TodaySection({
 
       {/* 3 STULPELIŲ „ŠIANDIENA“ DARBALAUKIS (visos antraštės apibrauktos -> atveria 85% langą, + sutraukimas su –) */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.46fr)_minmax(0,0.96fr)_minmax(0,1.08fr)] gap-5 items-start">
-        {/* 1 STULPELIS: ŠIANDIENA · {Savaitės diena} (Rytas / Diena / Vakaras) */}
+        {/* 1 STULPELIS: DIENOS PLANAS (Rytas / Diena / Vakaras + pertempimas pele) */}
         <section className="card p-4 sm:p-5 space-y-3.5 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            {renderCardHeaderButton('timeFrames', `Šiandiena · ${weekdayLabel}`)}
+            {renderCardHeaderButton('timeFrames', 'Dienos planas')}
             <button
               type="button"
               onClick={() => toggleCollapse('timeFrames')}
@@ -963,11 +1059,36 @@ export function TodaySection({
                   const slotCollapsed = Boolean(collapsed[`slot-${slot.id}`]);
                   const slotTasks = visibleTasks.filter((t) => (t.timeSlot ?? 'diena') === slot.id);
 
+                  const isDropTarget = dragTaskId !== null && dragOverSlot === slot.id;
+
                   return (
                     <div
                       key={slot.id}
-                      className="rounded-2xl border p-3.5 space-y-2.5 overflow-hidden transition-colors"
-                      style={{ background: slot.bgDark, borderColor: 'var(--border)' }}
+                      onDragOver={(e) => {
+                        if (!dragTaskId) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverSlot !== slot.id) setDragOverSlot(slot.id);
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dragOverSlot === slot.id) {
+                          setDragOverSlot(null);
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const droppedId = e.dataTransfer.getData('text/plain') || dragTaskId;
+                        if (droppedId) handleMoveTaskToSlot(droppedId, slot.id);
+                        setDragTaskId(null);
+                        setDragOverSlot(null);
+                      }}
+                      className={`rounded-2xl border p-3.5 space-y-2.5 overflow-hidden transition-all ${
+                        isDropTarget ? 'border-dashed ring-2 ring-[var(--accent-soft)]' : ''
+                      }`}
+                      style={{
+                        background: slot.bgDark,
+                        borderColor: isDropTarget ? 'var(--accent)' : 'var(--border)',
+                      }}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
@@ -1121,13 +1242,33 @@ export function TodaySection({
                             return (
                               <div
                                 key={task.id}
-                                className="group flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1 py-1.5 px-2 rounded-xl transition-colors hover:bg-[var(--surface-hover)] min-w-0"
+                                draggable
+                                onDragStart={(e) => {
+                                  setDragTaskId(task.id);
+                                  e.dataTransfer.setData('text/plain', task.id);
+                                  e.dataTransfer.effectAllowed = 'move';
+                                }}
+                                onDragEnd={() => {
+                                  setDragTaskId(null);
+                                  setDragOverSlot(null);
+                                }}
+                                className={`group flex flex-wrap sm:flex-nowrap items-start gap-x-2 gap-y-1 py-1.5 px-2 rounded-xl transition-all hover:bg-[var(--surface-hover)] min-w-0 ${
+                                  dragTaskId === task.id ? 'opacity-45 scale-[0.99]' : ''
+                                }`}
                               >
+                                <span
+                                  className="mt-1 opacity-25 group-hover:opacity-75 cursor-grab active:cursor-grabbing shrink-0 hidden sm:inline-flex"
+                                  style={{ color: 'var(--text-subtle)' }}
+                                  title="Nutempti į kitą paros laiką (Rytas / Diena / Vakaras)"
+                                >
+                                  <GripVertical className="w-3 h-3" />
+                                </span>
+
                                 {/* Spalvinė AŠ / MŪSŲ žyma */}
                                 <button
                                   type="button"
                                   onClick={() => handleToggleTask(task)}
-                                  className="px-1.5 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wide shrink-0 cursor-pointer"
+                                  className="mt-0.5 px-1.5 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wide shrink-0 cursor-pointer"
                                   style={{
                                     backgroundColor: isShared ? 'var(--shared-soft)' : 'var(--accent-soft)',
                                     borderColor: isShared
@@ -1140,11 +1281,11 @@ export function TodaySection({
                                   {isShared ? scopeLabels.bendras : scopeLabels.as}
                                 </button>
 
-                                {/* Užduoties tekstas – be perteklinio kūrimo laiko, niekada neišstumia dešinių mygtukų */}
+                                {/* Užduoties tekstas – aiškiai telpa iki 2 eilučių be žodžių nukirpimo */}
                                 <button
                                   type="button"
                                   onClick={() => handleToggleTask(task)}
-                                  className={`flex-1 min-w-[100px] sm:min-w-0 text-left text-xs sm:text-[13px] leading-snug cursor-pointer sm:truncate ${
+                                  className={`flex-1 min-w-[110px] sm:min-w-0 text-left text-xs sm:text-[13px] leading-snug cursor-pointer line-clamp-2 break-words ${
                                     task.done ? 'line-through opacity-55' : 'font-medium'
                                   }`}
                                   title={task.text}
@@ -1153,7 +1294,7 @@ export function TodaySection({
                                 </button>
 
                                 {/* Dešinės pusės veiksmai: priminimas + skubumas/būsena + pieštukas – viskas gražiai telpa viduje */}
-                                <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                                <div className="flex items-center gap-1.5 shrink-0 ml-auto mt-0.5">
                                   {task.reminderTime && (
                                     <button
                                       type="button"
@@ -1358,28 +1499,49 @@ export function TodaySection({
                 })}
               </div>
 
-              {/* Greitas pridėjimas kortelės apačioje su AŠ / MŪSŲ mygtukais */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!quickTaskText.trim()) return;
-                  addTask({ text: quickTaskText, timeSlot: 'diena', scope: quickTaskScope });
-                  setQuickTaskText('');
-                }}
-                className="flex items-center gap-2 p-2 rounded-xl border"
-                style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)' }}
-              >
-                <Plus className="w-4 h-4 ml-1 shrink-0" style={{ color: 'var(--text-subtle)' }} />
-                <input
-                  type="text"
-                  value={quickTaskText}
-                  onChange={(e) => setQuickTaskText(e.target.value)}
-                  placeholder="Pridėti užduotį į laiko langą..."
-                  className="flex-1 bg-transparent text-xs sm:text-sm outline-none min-w-0"
-                  style={{ color: 'var(--text)' }}
-                />
-                <ScopeSelector value={quickTaskScope} onChange={setQuickTaskScope} compact />
-              </form>
+              {/* Susieti darbai iš „Savaitės plano“ šiai dienai (rodomi tik jei yra dar neįtrauktų) */}
+              {unlinkedWeekItems.length > 0 && (
+                <div
+                  className="p-3 rounded-2xl border space-y-2"
+                  style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)' }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+                      <CalendarPlus className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                      Iš savaitės plano ({unlinkedWeekItems.length})
+                    </span>
+                    {unlinkedWeekItems.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => unlinkedWeekItems.forEach((item) => handleImportWeekItemToDay(item.id))}
+                        className="text-[11px] font-semibold cursor-pointer hover:underline"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        Įtraukti visus
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {unlinkedWeekItems.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleImportWeekItemToDay(item.id)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs cursor-pointer transition-colors hover:bg-[var(--surface-hover)] max-w-full"
+                        style={{
+                          backgroundColor: 'var(--bg-elevated)',
+                          borderColor: item.scope === 'bendras' ? 'color-mix(in srgb, var(--shared) 45%, var(--border))' : 'var(--border)',
+                          color: 'var(--text)',
+                        }}
+                        title="Įtraukti į šios dienos planą"
+                      >
+                        <Plus className="w-3 h-3 shrink-0" style={{ color: item.scope === 'bendras' ? 'var(--shared)' : 'var(--accent)' }} />
+                        <span className="truncate">{item.title}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </section>

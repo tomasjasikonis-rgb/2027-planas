@@ -46,6 +46,7 @@ export interface DailyTask {
   time?: string;
   reminderTime?: string;
   priority?: TaskPriority;
+  sourceWeeklyId?: string;
 }
 
 export interface DailyHabit {
@@ -227,6 +228,8 @@ export interface SharedListItem {
   details: string;
   tag: string;
   done: boolean;
+  quantity?: number;
+  unit?: string;
   scope: VisibilityScope;
   owner: PersonRole;
   createdAt: string;

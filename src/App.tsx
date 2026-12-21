@@ -4,6 +4,7 @@ import { getDefault2027Today, getWeekKeyForDate, parseDateKey } from './lib/date
 import { getScopeLabels } from './lib/storage';
 import { useAppState } from './hooks/useAppState';
 import { Layout } from './components/Layout';
+import { QuickSearchModal, SearchJumpTarget } from './components/QuickSearchModal';
 import { ScopeLabelsProvider } from './components/ScopeBadge';
 import { SyncSettingsModal } from './components/SyncSettingsModal';
 import { TodaySection } from './sections/TodaySection';
@@ -43,6 +44,7 @@ export function App() {
   const [selectedMonth, setSelectedMonth] = useState<number>(parseDateKey(defaultToday).month);
   const [selectedWeekKey, setSelectedWeekKey] = useState<string>(getWeekKeyForDate(defaultToday));
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     try {
       const saved = localStorage.getItem(VIEW_MODE_KEY);
@@ -60,9 +62,29 @@ export function App() {
     }
   }, [viewMode]);
 
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSettingsOpen(false);
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, []);
+
   const handleOpenDateInToday = (dateKey: string) => {
     setSelectedDate(dateKey);
     setActiveSection('siandiena');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSearchJump = (target: SearchJumpTarget) => {
+    if (target.dateKey) setSelectedDate(target.dateKey);
+    if (target.weekKey) setSelectedWeekKey(target.weekKey);
+    if (target.month) setSelectedMonth(target.month);
+    setActiveSection(target.section);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -83,6 +105,7 @@ export function App() {
         onSelectViewMode={setViewMode}
         syncStatus={syncStatus}
         roomCode={roomCode}
+        onOpenSearch={() => setSearchOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onClearDemoData={clearDemoData}
       >
@@ -107,6 +130,7 @@ export function App() {
               selectedWeekKey={selectedWeekKey}
               onChangeWeekKey={setSelectedWeekKey}
               onUpdateData={updateData}
+              onOpenDateInToday={handleOpenDateInToday}
             />
           )}
           {activeSection === 'menesiai' && (
@@ -174,6 +198,16 @@ export function App() {
         onForceSync={forceSyncNow}
         onClearDemoData={clearDemoData}
         onRestoreDemoData={restoreDemoData}
+        onImportData={(imported) => updateData(() => ({ ...imported, isDemoData: false }))}
+      />
+
+      <QuickSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        data={data}
+        role={role}
+        viewMode={viewMode}
+        onJump={handleSearchJump}
       />
     </ScopeLabelsProvider>
   );

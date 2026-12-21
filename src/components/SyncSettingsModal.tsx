@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
@@ -13,6 +13,7 @@ import {
   Sparkles,
   Sun,
   Trash2,
+  Upload,
   User,
   Users,
   X,
@@ -42,6 +43,7 @@ interface SyncSettingsModalProps {
   onForceSync: () => void;
   onClearDemoData: () => void;
   onRestoreDemoData: () => void;
+  onImportData: (imported: AppData) => void;
 }
 
 export function SyncSettingsModal({
@@ -65,10 +67,14 @@ export function SyncSettingsModal({
   onForceSync,
   onClearDemoData,
   onRestoreDemoData,
+  onImportData,
 }: SyncSettingsModalProps) {
   const [roomInput, setRoomInput] = useState(roomCode);
   const [copied, setCopied] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [pendingImport, setPendingImport] = useState<{ data: AppData; summary: string } | null>(null);
+  const [importFeedback, setImportFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const [nameAs, setNameAs] = useState(data.profileNames.as);
   const [namePartner, setNamePartner] = useState(data.profileNames.partneris);
   const currentScopeLabels = getScopeLabels(data);
@@ -84,6 +90,8 @@ export function SyncSettingsModal({
     setLabelShared(next.bendras);
     setRoomInput(roomCode);
     setConfirmClear(false);
+    setPendingImport(null);
+    setImportFeedback(null);
   }, [open, data, roomCode]);
 
   useEffect(() => {
@@ -92,13 +100,14 @@ export function SyncSettingsModal({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        if (confirmClear) setConfirmClear(false);
+        if (pendingImport) setPendingImport(null);
+        else if (confirmClear) setConfirmClear(false);
         else onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [open, confirmClear, onClose]);
+  }, [open, confirmClear, pendingImport, onClose]);
 
   if (!open) return null;
 
@@ -124,6 +133,34 @@ export function SyncSettingsModal({
     a.download = `aiskumo-metai-2027-kopija-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportFeedback(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result ?? '')) as Partial<AppData>;
+        if (!parsed || parsed.version !== 1 || !parsed.days || !parsed.months || !parsed.mountain) {
+          setImportFeedback({ type: 'err', text: 'Netinkamas failas – pasirinkite „Aiškumo Metai 2027“ JSON kopiją.' });
+          return;
+        }
+        const dayCount = Object.keys(parsed.days).length;
+        const listCount = Array.isArray(parsed.lists) ? parsed.lists.length : 0;
+        const weekCount = Array.isArray(parsed.weeklyItems) ? parsed.weeklyItems.length : 0;
+        setPendingImport({
+          data: parsed as AppData,
+          summary: `${dayCount} d. įrašų, ${weekCount} savaitės planų, ${listCount} sąrašo eilučių`,
+        });
+      } catch {
+        setImportFeedback({ type: 'err', text: 'Nepavyko perskaityti failo – patikrinkite, ar tai tvarkingas JSON.' });
+      }
+    };
+    reader.onerror = () => setImportFeedback({ type: 'err', text: 'Nepavyko nuskaityti pasirinkto failo.' });
+    reader.readAsText(file);
   };
 
   const handleSaveNames = () => {
@@ -479,7 +516,58 @@ export function SyncSettingsModal({
                 <Download className="w-4 h-4" />
                 Atsisiųsti JSON kopiją
               </button>
+
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportFileChange}
+                className="hidden"
+              />
+              <button type="button" onClick={() => importInputRef.current?.click()} className="btn-ghost">
+                <Upload className="w-4 h-4" />
+                Įkelti kopiją (JSON)
+              </button>
             </div>
+
+            {pendingImport && (
+              <div
+                className="p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in"
+                style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)' }}
+              >
+                <div className="text-xs sm:text-sm space-y-0.5">
+                  <p className="font-semibold">Atkurti duomenis iš kopijos?</p>
+                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    Failo turinys: {pendingImport.summary}. Dabartiniai vietiniai įrašai bus pakeisti.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button type="button" onClick={() => setPendingImport(null)} className="btn-ghost !py-1.5 !px-3 !text-xs">
+                    Atšaukti
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onImportData(pendingImport.data);
+                      setPendingImport(null);
+                      setImportFeedback({ type: 'ok', text: 'Duomenys sėkmingai atkurti iš atsarginės kopijos.' });
+                    }}
+                    className="btn-primary !py-1.5 !px-3 !text-xs"
+                  >
+                    Patvirtinti atkūrimą
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {importFeedback && (
+              <p
+                className="text-xs font-medium"
+                style={{ color: importFeedback.type === 'ok' ? 'var(--rest)' : 'var(--danger)' }}
+              >
+                {importFeedback.text}
+              </p>
+            )}
           </section>
         </div>
       </div>

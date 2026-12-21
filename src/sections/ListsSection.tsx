@@ -1,8 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Film, MapPin, Plus, Search, ShoppingBag, StickyNote, Trash2 } from 'lucide-react';
+import { Check, CheckCheck, Film, MapPin, Minus, Plus, Search, ShoppingBag, StickyNote, Trash2 } from 'lucide-react';
 import { AppData, PersonRole, SharedListCategory, ViewMode, VisibilityScope } from '../types';
 import { createId } from '../lib/storage';
 import { ScopeBadge, ScopeFilterTabs, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
+
+function parseSmartQuantity(raw: string): { title: string; quantity?: number; unit?: string } {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^(.*?)\s+(\d+(?:[.,]\d+)?)\s*(vnt|kg|g|l|ml|pak|but|v\.|dėž)\.?$/i);
+  if (!match || !match[1].trim()) return { title: trimmed };
+  const qty = Number(match[2].replace(',', '.'));
+  if (!Number.isFinite(qty) || qty <= 0) return { title: trimmed };
+  return {
+    title: match[1].trim(),
+    quantity: Math.round(qty * 100) / 100,
+    unit: match[3].toLowerCase().replace(/\.$/, ''),
+  };
+}
 
 interface ListsSectionProps {
   data: AppData;
@@ -13,7 +26,7 @@ interface ListsSectionProps {
 }
 
 const CATEGORIES: { id: SharedListCategory; label: string; icon: typeof ShoppingBag; placeholder: string }[] = [
-  { id: 'pirkiniai', label: 'Pirkiniai', icon: ShoppingBag, placeholder: 'Pvz., Šviežia duona, žolelių arbata...' },
+  { id: 'pirkiniai', label: 'Pirkiniai', icon: ShoppingBag, placeholder: 'Pvz., Pienas 2vnt, Obuoliai 1.5kg, Duona...' },
   { id: 'keliones', label: 'Kelionės', icon: MapPin, placeholder: 'Pvz., Savaitgalis Nidoje...' },
   { id: 'filmai_knygos', label: 'Filmai ir knygos', icon: Film, placeholder: 'Filmo ar knygos pavadinimas...' },
   { id: 'pastabos', label: 'Pastabos', icon: StickyNote, placeholder: 'Pastabos pavadinimas...' },
@@ -46,15 +59,61 @@ export function ListsSection({ data, role, viewMode, onChangeViewMode, onUpdateD
       .sort((a, b) => (a.done !== b.done ? (a.done ? 1 : -1) : b.createdAt.localeCompare(a.createdAt)));
   }, [category, data.lists, role, viewMode, search]);
 
+  const completedVisibleCount = useMemo(
+    () => visibleItems.filter((item) => item.done).length,
+    [visibleItems]
+  );
+
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+    const parsed = category === 'pirkiniai' ? parseSmartQuantity(title) : { title: title.trim() };
     onUpdateData((prev) => ({
       ...prev,
-      lists: [{ id: createId('lst'), category, title: title.trim(), details: details.trim(), tag: '', done: false, scope, owner: role, createdAt: new Date().toISOString() }, ...prev.lists],
+      lists: [
+        {
+          id: createId('lst'),
+          category,
+          title: parsed.title,
+          details: details.trim(),
+          tag: '',
+          done: false,
+          quantity: parsed.quantity,
+          unit: parsed.unit,
+          scope,
+          owner: role,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev.lists,
+      ],
     }));
     if (scope === 'bendras' && viewMode === 'as') onChangeViewMode('musu');
-    setTitle(''); setDetails('');
+    setTitle('');
+    setDetails('');
+  };
+
+  const handleStepQuantity = (itemId: string, delta: number) => {
+    onUpdateData((prev) => ({
+      ...prev,
+      lists: prev.lists.map((l) => {
+        if (l.id !== itemId) return l;
+        const unit = l.unit || 'vnt';
+        const step = unit === 'kg' || unit === 'l' ? 0.5 : unit === 'g' || unit === 'ml' ? 50 : 1;
+        const current = l.quantity ?? 1;
+        const next = Math.round((current + delta * step) * 100) / 100;
+        if (next <= 0) return { ...l, quantity: undefined, unit: undefined };
+        return { ...l, quantity: next, unit };
+      }),
+    }));
+  };
+
+  const handleClearCompleted = () => {
+    const toRemove = new Set(visibleItems.filter((i) => i.done).map((i) => i.id));
+    if (toRemove.size === 0) return;
+    onUpdateData((prev) => ({
+      ...prev,
+      lists: prev.lists.filter((l) => !toRemove.has(l.id)),
+    }));
   };
 
   return (
@@ -102,6 +161,37 @@ export function ListsSection({ data, role, viewMode, onChangeViewMode, onUpdateD
               <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ieškoti..." className="input-field !pl-8 text-xs" />
             </div>
           </div>
+          {category === 'pirkiniai' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <p className="text-[11px]" style={{ color: 'var(--text-subtle)' }}>
+                Patarimas: įrašykite kiekį pabaigoje, pvz. <strong>„Pienas 2vnt“</strong> arba <strong>„Obuoliai 1.5kg“</strong> — kiekis išsiskirs automatiškai.
+              </p>
+              {completedVisibleCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearCompleted}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-semibold cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                >
+                  <CheckCheck className="w-3.5 h-3.5" style={{ color: 'var(--rest)' }} />
+                  Išvalyti nupirktus ({completedVisibleCount})
+                </button>
+              )}
+            </div>
+          )}
+          {category !== 'pirkiniai' && category !== 'pastabos' && completedVisibleCount > 0 && (
+            <div className="flex justify-end pt-0.5">
+              <button
+                type="button"
+                onClick={handleClearCompleted}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-semibold cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+              >
+                <CheckCheck className="w-3.5 h-3.5" style={{ color: 'var(--rest)' }} />
+                Išvalyti atliktus ({completedVisibleCount})
+              </button>
+            </div>
+          )}
         </form>
       </section>
 
@@ -135,10 +225,45 @@ export function ListsSection({ data, role, viewMode, onChangeViewMode, onUpdateD
               <div className="flex-1 min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className={`text-sm font-semibold ${item.done ? 'line-through' : ''}`}>{item.title}</p>
+                  {typeof item.quantity === 'number' && (
+                    <span
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border text-[11px] font-semibold tabular-nums"
+                      style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleStepQuantity(item.id, -1)}
+                        className="p-0.5 rounded hover:bg-[var(--surface-hover)] cursor-pointer"
+                        aria-label="Sumažinti kiekį"
+                      >
+                        <Minus className="w-2.5 h-2.5" />
+                      </button>
+                      <span className="px-0.5">{item.quantity} {item.unit || 'vnt'}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleStepQuantity(item.id, 1)}
+                        className="p-0.5 rounded hover:bg-[var(--surface-hover)] cursor-pointer"
+                        aria-label="Padidinti kiekį"
+                      >
+                        <Plus className="w-2.5 h-2.5" />
+                      </button>
+                    </span>
+                  )}
                   <ScopeBadge scope={item.scope} />
                 </div>
                 {item.details && <p className="text-xs whitespace-pre-line" style={{ color: 'var(--text-muted)' }}>{item.details}</p>}
               </div>
+              {category === 'pirkiniai' && typeof item.quantity !== 'number' && !item.done && (
+                <button
+                  type="button"
+                  onClick={() => handleStepQuantity(item.id, 0)}
+                  className="px-2 py-1 rounded-lg border text-[11px] opacity-65 hover:opacity-100 cursor-pointer shrink-0 transition-opacity"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                  title="Pridėti kiekį (1 vnt)"
+                >
+                  + kiekis
+                </button>
+              )}
               <button type="button" onClick={() => onUpdateData((prev) => ({ ...prev, lists: prev.lists.filter((l) => l.id !== item.id) }))} className="p-1.5 rounded-lg opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--danger)' }}>
                 <Trash2 className="w-4 h-4" />
               </button>

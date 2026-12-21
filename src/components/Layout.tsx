@@ -8,17 +8,20 @@ import {
   ListChecks,
   Moon,
   Mountain,
+  Search,
   Settings2,
   Sun,
   Target,
   Trash2,
   User,
   Users,
+  X,
 } from 'lucide-react';
 import { AppData, ColorMode, NavSection, SyncStatus, ViewMode } from '../types';
 import { useScopeLabels } from './ScopeBadge';
 
 const SIDEBAR_STORAGE_KEY = 'aiskumo-metai-2027:sidebar-collapsed';
+const DEMO_BANNER_DISMISSED_KEY = 'aiskumo-metai-2027:demo-banner-dismissed';
 
 // Vartotojo nurodyta logiška tvarka: Šiandiena -> Savaitės planas -> Mėnesio vaizdai -> Metų kalnas ir 365 d. -> Savęs atradimas -> Mūsų sąrašai
 export const NAV_ITEMS: {
@@ -45,6 +48,7 @@ interface LayoutProps {
   onSelectViewMode: (m: ViewMode) => void;
   syncStatus: SyncStatus;
   roomCode: string;
+  onOpenSearch: () => void;
   onOpenSettings: () => void;
   onClearDemoData: () => void;
   children: ReactNode;
@@ -60,11 +64,19 @@ export function Layout({
   onSelectViewMode,
   syncStatus,
   roomCode,
+  onOpenSearch,
   onOpenSettings,
   onClearDemoData,
   children,
 }: LayoutProps) {
   const [confirmQuickClear, setConfirmQuickClear] = useState(false);
+  const [demoBannerDismissed, setDemoBannerDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(DEMO_BANNER_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
@@ -254,6 +266,32 @@ export function Layout({
 
         {/* Apatinė šoninės juostos dalis (kaip paveikslėlyje): Nakties/Dienos režimas + Nustatymai + Sinchronizacijos būsena */}
         <div className="pt-4 border-t space-y-1.5 px-1 pb-1" style={{ borderColor: 'var(--border)' }}>
+          {/* Greita paieška (Cmd+K / Ctrl+K) */}
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            title="Greita paieška per visus metus (⌘K)"
+            className="w-full h-10 flex items-center rounded-xl text-xs font-medium transition-colors cursor-pointer hover:bg-[var(--surface-hover)] overflow-hidden"
+            style={{ color: 'var(--text-muted)', border: '1px solid transparent' }}
+          >
+            <span className="w-[38px] h-full flex items-center justify-center shrink-0">
+              <Search className="w-[18px] h-[18px] shrink-0" />
+            </span>
+            <span
+              className={`flex-1 flex items-center justify-between gap-2 whitespace-nowrap overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                sidebarCollapsed ? 'max-w-0 opacity-0 pr-0' : 'max-w-[196px] opacity-100 pr-2'
+              }`}
+            >
+              <span>Paieška</span>
+              <kbd
+                className="px-1.5 py-0.5 rounded-md border text-[10px] font-semibold"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-subtle)' }}
+              >
+                ⌘K
+              </kbd>
+            </span>
+          </button>
+
           {/* Nakties / Dienos režimo jungiklis */}
           <button
             type="button"
@@ -403,6 +441,16 @@ export function Layout({
 
             <button
               type="button"
+              onClick={onOpenSearch}
+              className="p-2 rounded-xl border cursor-pointer"
+              style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+              aria-label="Paieška"
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
               onClick={toggleDayNight}
               className="p-2 rounded-xl border cursor-pointer"
               style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)', color: 'var(--accent)' }}
@@ -423,8 +471,8 @@ export function Layout({
           </div>
         </header>
 
-        {/* Subtili pavyzdinių duomenų juosta (tik kol neišvalyti pavyzdžiai) */}
-        {data.isDemoData && (
+        {/* Subtili pavyzdinių duomenų juosta (galima lengvai uždaryti su ×) */}
+        {data.isDemoData && !demoBannerDismissed && (
           <div
             className="px-4 sm:px-6 lg:px-8 py-1.5 border-b flex items-center justify-between gap-2 text-xs"
             style={{ backgroundColor: 'color-mix(in srgb, var(--accent-soft) 65%, var(--bg-elevated))', borderColor: 'var(--border)' }}
@@ -433,15 +481,34 @@ export function Layout({
               Rodomi <strong style={{ color: 'var(--text)' }}>2027 m. pavyzdiniai duomenys</strong>
             </span>
             {!confirmQuickClear ? (
-              <button
-                type="button"
-                onClick={() => setConfirmQuickClear(true)}
-                className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 cursor-pointer shrink-0"
-                style={{ color: 'var(--accent)' }}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Išvalyti
-              </button>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setConfirmQuickClear(true)}
+                  className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 cursor-pointer"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Išvalyti
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDemoBannerDismissed(true);
+                    try {
+                      localStorage.setItem(DEMO_BANNER_DISMISSED_KEY, '1');
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="p-0.5 rounded-md opacity-70 hover:opacity-100 cursor-pointer"
+                  style={{ color: 'var(--text-muted)' }}
+                  aria-label="Paslėpti juostą"
+                  title="Paslėpti šią juostą (išvalyti visada galėsite Nustatymuose)"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             ) : (
               <div className="flex items-center gap-2">
                 <button
