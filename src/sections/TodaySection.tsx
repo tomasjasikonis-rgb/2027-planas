@@ -19,7 +19,6 @@ import {
   Pencil,
   Plus,
   Quote,
-  RefreshCw,
   RotateCcw,
   Sparkles,
   Sun,
@@ -113,6 +112,48 @@ const AUTO_QUOTES: { text: string; author: string }[] = [
   { text: 'Prieš imantis naujų tikslų, įvertink tai, ką jau šiandien padarei gerai.', author: 'Vakaro mintis' },
   { text: 'Geriausias planas yra toks, kuriame lieka vietos kvėpuoti.', author: 'Aiškumo Metai' },
   { text: 'Kiekvienas rytas – švarus lapas, be vakarykščios kaltės.', author: 'Nauja diena' },
+  { text: 'Ne kiekis padarytų darbų, o jų prasmė kuria ramybę vakare.', author: 'Sąmoningas darbas' },
+  { text: 'Kai abejoji, nuo ko pradėti – pasirink patį mažiausią žingsnį ir pradėk dabar.', author: 'Pirmas žingsnis' },
+  { text: 'Poilsis nėra atlygis už pervargimą – jis yra tavo energijos pagrindas.', author: 'Poilsio kultūra' },
+  { text: 'Tai, kam šiandien skiri dėmesį, tampa tavo rytojaus gyvenimu.', author: 'Dėmesio galia' },
+  { text: 'Lėti, sąmoningi sprendimai dažniausiai būna patys tiksliausi.', author: 'Aiškus protas' },
+  { text: 'Mažiau triukšmo, daugiau prasmės – štai tikroji prabanga.', author: 'Paprastumas' },
+  { text: 'Sėkmė retai ateina iš vieno šuolio; ji gimsta iš tylios kasdienės disciplinos.', author: 'Nuoseklumas' },
+  { text: 'Geras ryšys su artimu žmogumi prasideda nuo nepadalinto dėmesio.', author: 'Mūsų laikas' },
+  { text: 'Jei kažkas šiandien nepavyko – tai tik duomenys rytojui, o ne nuosprendis.', author: 'Ramybės pamoka' },
+  { text: 'Tavo energija yra ribota, todėl „ne“ smulkmenoms yra „taip“ dideliems tikslams.', author: 'Prioritetai' },
+  { text: 'Kuo aiškiau žinai, ko nori, tuo lengviau atsisakyti to, ko nereikia.', author: 'Aiškumo Metai' },
+  { text: 'Tikras augimas vyksta tada, kai veiki net tada, kai motyvacija ilsisi.', author: 'Įpročio jėga' },
+  { text: 'Kiekviena gera savaitė prasideda nuo ramaus sekmadienio plano.', author: 'Ritmo menas' },
+  { text: 'Nelygink savo pradžios su kito žmogaus viduriu – eik savo keliu.', author: 'Savas kelias' },
+  { text: 'Dėkingumas paverčia tai, ką jau turime, į pakankamumą.', author: 'Širdies ramybė' },
+  { text: 'Vienas valandos susikaupimas be telefono duoda daugiau nei pusdienis blaškymosi.', author: 'Gilus darbas' },
+  { text: 'Švelnumas sau nesumažina ambicijų – jis leidžia nueiti toliau.', author: 'Vidinė atrama' },
+  { text: 'Net 15 minučių sąmoningo judėjimo gali perrašyti visą dienos savijautą.', author: 'Kūno energija' },
+  { text: 'Didžiausi pokyčiai dažnai prasideda nuo vieno mažo vakaro sprendimo.', author: 'Nauja pradžia' },
+  { text: 'Nepamiršk pasidžiaugti procesu – ne tik finišo juosta.', author: 'Kelionės džiaugsmas' },
+  { text: 'Tvarka aplinkoje tyliai sukuria tvarką galvoje.', author: 'Švari erdvė' },
+  { text: 'Drąsa yra ne baimės nebuvimas, o žingsnis pirmyn nepaisant jos.', author: 'Vidinė stiprybė' },
+  { text: 'Kartais produktyviausias sprendimas – uždaryti kompiuterį ir išeiti pasivaikščioti.', author: 'Gyvas ritmas' },
+  { text: 'Kai daliniesi tikslais su artimu žmogumi, kelias tampa lengvesnis ir šiltesnis.', author: 'Dviese toliau' },
+  { text: 'Smalsumas atveria duris ten, kur perfekcionizmas jas uždaro.', author: 'Kūrybinė laisvė' },
+  { text: 'Geriau padaryta paprastai šiandien, nei tobulai – niekada.', author: 'Veiksmo principas' },
+  { text: 'Kiekvienas vakaras yra proga paleisti įtampą ir padėkoti už patirtį.', author: 'Vakaro ramybė' },
+  { text: 'Saugok savo rytą – jo tonas dažnai nustato visos dienos kryptį.', author: 'Ryto ritualas' },
+  { text: 'Tikras pasitikėjimas savimi gimsta iš mažų pažadų, kuriuos pats sau ištesi.', author: 'Saviugda' },
+  { text: 'Ne viskas, kas skubu, yra svarbu; sustok sekundei ir atskirk.', author: 'Išmintingas pasirinkimas' },
+  { text: 'Tyla vidury dienos – trumpiausias kelias atgal į aiškumą.', author: 'Sąmoninga pauzė' },
+  { text: 'Ką sėji šią žiemą, su džiaugsmu skinsi vasarą.', author: 'Metų ciklas' },
+  { text: 'Leisk sau keisti planą, jei pasikeitė energija – lankstumas yra stiprybė.', author: 'Gyvas planas' },
+  { text: 'Kiekvienas pokalbis iš širdies praturtina labiau nei dešimt skubių žinučių.', author: 'Tikras ryšys' },
+  { text: 'Mažas žingsnis teisinga kryptimi visada vertesnis už greitą bėgimą bet kur.', author: 'Kryptis' },
+  { text: 'Rūpestis savo miegu yra geriausia investicija į rytojaus nuotaiką.', author: 'Atsistatymas' },
+  { text: 'Kai sumažini lūkesčius tobulumui, padidėja malonumas veikti.', author: 'Lengvumas' },
+  { text: 'Prisimink, kodėl pradėjai – ir motyvacija pati sugrįš.', author: 'Prasmė' },
+  { text: 'Šiandienos ramybė yra dovana, kurią gali sau padovanoti pats.', author: 'Čia ir dabar' },
+  { text: 'Dideli metai susideda iš paprastų, gražiai nugyventų dienų.', author: 'Aiškumo Metai 2027' },
+  { text: 'Kai matai visą kelią kaip mažus žingsnius, kalnas nebeatrodo toks aukštas.', author: 'Metų kalnas' },
+  { text: 'Kiekviena gera diena – tai derinys tarp pastangų, dėkingumo ir poilsio.', author: 'Harmonija' },
 ];
 
 const PACE_OPTIONS: { id: EveningPace; label: string }[] = [
@@ -276,8 +317,17 @@ export function TodaySection({
   const [visionUrl, setVisionUrl] = useState('');
   const [visionLightbox, setVisionLightbox] = useState<MonthPhoto | null>(null);
 
-  // Citatos ir mintys
+  // Citatos ir mintys (kasdien parenkama vis kita pagal datą, galima grįžti atgal ← ir eiti tolyn →)
+  const daySeedOffset = useMemo(() => {
+    let hash = 0;
+    for (let i = 0; i < selectedDate.length; i++) hash = (hash * 31 + selectedDate.charCodeAt(i)) % 997;
+    return hash;
+  }, [selectedDate]);
   const [quoteIdx, setQuoteIdx] = useState<number>(0);
+
+  useEffect(() => {
+    setQuoteIdx(0);
+  }, [selectedDate]);
   const [quoteFormOpen, setQuoteFormOpen] = useState(false);
   const [quoteDraft, setQuoteDraft] = useState('');
   const [quoteAuthorDraft, setQuoteAuthorDraft] = useState('');
@@ -859,7 +909,8 @@ export function TodaySection({
     return [...custom, ...auto];
   }, [visibleCustomQuotes]);
 
-  const activeQuote = quotePool[quoteIdx % quotePool.length] ?? quotePool[0];
+  const safeQuoteIndex = quotePool.length > 0 ? ((quoteIdx + daySeedOffset) % quotePool.length + quotePool.length) % quotePool.length : 0;
+  const activeQuote = quotePool[safeQuoteIndex] ?? quotePool[0];
 
   const handleAddCustomQuote = (e: React.FormEvent) => {
     e.preventDefault();
@@ -2056,15 +2107,29 @@ export function TodaySection({
                       style={{ color: 'var(--text)' }}
                     />
                   </label>
-                  <div className="flex justify-end">
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
                     <button
                       type="button"
-                      onClick={() => setQuoteIdx((i) => (i + 1) % quotePool.length)}
+                      onClick={() => setQuoteIdx((i) => i - 1)}
                       className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer transition-colors hover:text-[var(--accent)]"
                       style={{ color: 'var(--text-muted)' }}
+                      title="Grįžti prie ankstesnės citatos"
                     >
-                      <RefreshCw className="w-3 h-3" />
-                      Kita citata
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      Ankstesnė
+                    </button>
+                    <span className="text-[10.5px] tabular-nums" style={{ color: 'var(--text-subtle)' }}>
+                      {safeQuoteIndex + 1} / {quotePool.length}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQuoteIdx((i) => i + 1)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer transition-colors hover:text-[var(--accent)]"
+                      style={{ color: 'var(--text-muted)' }}
+                      title="Kita citata"
+                    >
+                      Kita
+                      <ChevronRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
