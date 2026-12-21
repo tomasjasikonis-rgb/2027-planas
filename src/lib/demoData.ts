@@ -1,5 +1,7 @@
 import {
   AppData,
+  DailyHabit,
+  DailyQuote,
   DayRecord,
   LifeAreaId,
   MonthPlan,
@@ -18,6 +20,30 @@ export const LIFE_AREAS: { id: LifeAreaId; label: string; shortLabel: string; hi
   { id: 'poilsis', label: 'Poilsis ir džiaugsmas', shortLabel: 'Poilsis', hint: 'Lėtas laikas, kelionės, žaismingumas' },
   { id: 'aplinka', label: 'Aplinka ir namai', shortLabel: 'Namai', hint: 'Jauki, tvarkinga, įkvepianti kasdienė erdvė' },
   { id: 'ramybe', label: 'Vidinė ramybė', shortLabel: 'Ramybė', hint: 'Aiškios mintys, ribos ir sąmoningas buvimas' },
+];
+
+export const DEFAULT_HABITS: DailyHabit[] = [
+  { id: 'hab-1', title: 'Ryto mankšta ir ritualas', scope: 'as', owner: 'as', streakDays: 14 },
+  { id: 'hab-2', title: 'Vanduo (2L)', scope: 'as', owner: 'as', isWater: true, waterTargetL: 2 },
+  { id: 'hab-3', title: 'Pusvalandis knygai', scope: 'as', owner: 'as', streakDays: 6 },
+  { id: 'hab-4', title: 'Vakaro pasivaikščiojimas', scope: 'bendras', owner: 'as', streakDays: 9 },
+];
+
+export const DEFAULT_CUSTOM_QUOTES: DailyQuote[] = [
+  {
+    id: 'qt-1',
+    text: 'Mažos pergalės kasdien kuria didelius pokyčius. Šiandien dėmesys ramybei.',
+    author: 'Mūsų kasdienis įkvėpimas',
+    scope: 'bendras',
+    owner: 'as',
+  },
+  {
+    id: 'qt-2',
+    text: 'Ne kiekviena diena turi būti greita – svarbu, kad ji turėtų aiškią kryptį.',
+    author: 'Mano užrašas',
+    scope: 'as',
+    owner: 'as',
+  },
 ];
 
 export const DEFAULT_TRACKER_SETTINGS: TrackerSettings = {
@@ -142,6 +168,9 @@ export function createEmptyAppData(): AppData {
     },
     journal: [],
     lists: [],
+    habits: [],
+    customQuotes: [],
+    partnerCheersSent: {},
   };
 }
 
@@ -203,9 +232,8 @@ export function createDemoAppData(): AppData {
                 : sampleNotesAs[i % sampleNotesAs.length],
           focuses: isToday
             ? [
-                { id: `f-as-${dk}-1`, text: 'Užbaigti I ketvirčio apžvalgą be skubėjimo', done: true, owner: 'as' },
-                { id: `f-as-${dk}-2`, text: '45 min. ramus pasivaikščiojimas gryname ore', done: false, owner: 'as' },
-                { id: `f-as-${dk}-3`, text: 'Vakaras be telefonų nuo 21:00 val.', done: false, owner: 'as' },
+                { id: `f-as-${dk}-1`, text: 'Užbaigti finansų auditą be skubėjimo', done: true, owner: 'as' },
+                { id: `f-as-${dk}-2`, text: 'Aptarti savaitgalio planus su partnere', done: false, owner: 'as' },
               ]
             : isQuietAs || isRestAs
               ? []
@@ -213,6 +241,16 @@ export function createDemoAppData(): AppData {
                   { id: `f-as-${dk}-1`, text: 'Pagrindinis dienos darbas su giliu susikaupimu', done: true, owner: 'as' },
                   { id: `f-as-${dk}-2`, text: '30 min. skaitymo arba kūrybinės pauzės', done: i % 3 !== 0, owner: 'as' },
                 ],
+          habitsDone: isToday
+            ? { 'hab-1': true, 'hab-2': false, 'hab-3': false, 'hab-4': true }
+            : isQuietAs
+              ? {}
+              : { 'hab-1': true, 'hab-2': i % 2 === 0, 'hab-3': i % 3 === 0, 'hab-4': true },
+          waterLiters: isToday ? 1.5 : isQuietAs ? 0 : 1.75,
+          dailyInsight: isToday ? 'Judėti ramiai, be skubos.' : '',
+          eveningPace: isToday ? 'ramiai' : isRestAs ? 'ramiai' : 'produktyviai',
+          eveningBestWin: isToday ? 'Užbaigtas finansų auditas ir ramus vakaras kartu.' : '',
+          eveningCompleted: false,
           trackers: {
             waterGlasses: isToday ? 5 : isQuietAs ? 0 : 5 + (i % 4),
             sleepHours: isToday ? 7.5 : sleepAs,
@@ -243,11 +281,19 @@ export function createDemoAppData(): AppData {
       },
       tasks: isToday
         ? [
-            { id: `t-${dk}-1`, text: 'Atsakyti į tris svarbiausius laiškus', done: true, scope: 'as', owner: 'as' },
-            { id: `t-${dk}-2`, text: 'Sutvarkyti darbo stalo užrašus', done: false, scope: 'as', owner: 'as' },
-            { id: `t-${dk}-3`, text: 'Nupirkti šviežių daržovių ir žolelių arbatos vakarienei', done: false, scope: 'bendras', owner: 'as' },
-            { id: `t-${dk}-4`, text: 'Išsirinkti savaitgalio kino filmą', done: true, scope: 'bendras', owner: 'partneris' },
-            { id: `t-${dk}-5`, text: 'Paskambinti mamai ir susitarti dėl sekmadienio pietų', done: false, scope: 'as', owner: 'partneris' },
+            { id: `t-${dk}-1`, text: 'Ryto mankšta ir kavos ritualas', done: true, scope: 'as', owner: 'as', timeSlot: 'rytas', time: '07:15', priority: 'normal' },
+            { id: `t-${dk}-2`, text: 'Užbaigti finansų auditą (1 val.)', done: true, scope: 'as', owner: 'as', timeSlot: 'rytas', time: '08:30', priority: 'butina' },
+            { id: `t-${dk}-3`, text: 'Aptarti savaitgalio planus', done: false, scope: 'bendras', owner: 'as', timeSlot: 'rytas', time: '09:30', reminderTime: '09:00', priority: 'butina' },
+            { id: `t-${dk}-4`, text: 'Prekių atsiėmimas ir maisto užsakymas', done: false, scope: 'bendras', owner: 'as', timeSlot: 'diena', time: '14:00', reminderTime: '13:30', priority: 'skubu' },
+            { id: `t-${dk}-5`, text: 'Darbo susitikimas ir projekto peržiūra', done: true, scope: 'as', owner: 'as', timeSlot: 'diena', time: '16:30', priority: 'butina' },
+            { id: `t-${dk}-6`, text: 'Užsakyti prekes namams', done: true, scope: 'bendras', owner: 'partneris', timeSlot: 'diena', time: '17:15', priority: 'normal' },
+            { id: `t-${dk}-7`, text: 'Vakaro pasivaikščiojimas kartu', done: false, scope: 'bendras', owner: 'partneris', timeSlot: 'vakaras', time: '19:30', priority: 'butina' },
+            { id: `t-${dk}-8`, text: 'Pusvalandis knygai ramiam vakarui', done: false, scope: 'as', owner: 'as', timeSlot: 'vakaras', time: '21:15', priority: 'normal' },
+            { id: `t-${dk}-p1`, text: 'Peržiūrėti balandžio kelionės bilietus', done: true, scope: 'as', owner: 'partneris', timeSlot: 'rytas', time: '09:00', priority: 'butina' },
+            { id: `t-${dk}-p2`, text: 'Kūrybinis darbas be trukdžių', done: true, scope: 'as', owner: 'partneris', timeSlot: 'diena', time: '11:30', priority: 'normal' },
+            { id: `t-${dk}-p3`, text: 'Atsakyti į svarbius laiškus', done: true, scope: 'as', owner: 'partneris', timeSlot: 'diena', time: '14:30', priority: 'normal' },
+            { id: `t-${dk}-p4`, text: 'Pasiruošti vakarienei', done: true, scope: 'as', owner: 'partneris', timeSlot: 'vakaras', time: '18:30', priority: 'normal' },
+            { id: `t-${dk}-p5`, text: 'Trumpa vakaro joga', done: false, scope: 'as', owner: 'partneris', timeSlot: 'vakaras', time: '20:30', priority: 'normal' },
           ]
         : [],
     };
@@ -532,5 +578,8 @@ export function createDemoAppData(): AppData {
     },
     journal,
     lists,
+    habits: DEFAULT_HABITS.map((h) => ({ ...h })),
+    customQuotes: DEFAULT_CUSTOM_QUOTES.map((q) => ({ ...q })),
+    partnerCheersSent: {},
   };
 }

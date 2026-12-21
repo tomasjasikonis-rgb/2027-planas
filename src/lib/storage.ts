@@ -1,5 +1,5 @@
 import { AppData, PersonRole, SyncConfig, ThemeId, VisibilityScope } from '../types';
-import { createDemoAppData, createEmptyAppData } from './demoData';
+import { createDemoAppData, createEmptyAppData, DEFAULT_CUSTOM_QUOTES, DEFAULT_HABITS } from './demoData';
 
 export const DEFAULT_SCOPE_LABELS: Record<VisibilityScope, string> = {
   as: 'Aš',
@@ -20,9 +20,9 @@ export const THEMES: {
   {
     id: 'gili-naktis',
     name: 'Gili naktis',
-    description: 'Obsidiano juoda ir švytintis auksas',
-    themeColor: '#07080b',
-    swatches: ['#07080b', '#141821', '#e5cf5b'],
+    description: 'Tamsi naktinė mėlyna ir šiltas auksas',
+    themeColor: '#131d2c',
+    swatches: ['#131d2c', '#1b2534', '#dfc664'],
   },
   {
     id: 'tamsiai-rausva',
@@ -100,16 +100,35 @@ export function loadAppData(): AppData {
       const parsed = JSON.parse(raw) as Partial<AppData>;
       if (parsed && parsed.version === 1 && parsed.days && parsed.months && parsed.mountain) {
         const base = createEmptyAppData();
-        const demoFallbackEvents = parsed.isDemoData ? createDemoAppData().yearEvents : [];
+        const demoFallback = parsed.isDemoData ? createDemoAppData() : null;
+        const days = { ...(parsed.days ?? {}) };
+        if (demoFallback) {
+          const refKey = Object.keys(demoFallback.days).find((k) => (demoFallback.days[k]?.tasks?.length ?? 0) > 0);
+          if (refKey && days[refKey] && days[refKey].tasks.every((t) => !t.timeSlot)) {
+            days[refKey] = demoFallback.days[refKey];
+          }
+        }
         return {
           ...base,
           ...parsed,
-          yearEvents: Array.isArray(parsed.yearEvents) ? parsed.yearEvents : demoFallbackEvents,
+          days,
+          yearEvents: Array.isArray(parsed.yearEvents) ? parsed.yearEvents : (demoFallback?.yearEvents ?? []),
           profileNames: { ...base.profileNames, ...(parsed.profileNames ?? {}) },
           scopeLabels: { ...DEFAULT_SCOPE_LABELS, ...(parsed.scopeLabels ?? {}) },
           trackerSettings: { ...base.trackerSettings, ...(parsed.trackerSettings ?? {}) },
           months: { ...base.months, ...(parsed.months ?? {}) },
           lifeWheelByPerson: { ...base.lifeWheelByPerson, ...(parsed.lifeWheelByPerson ?? {}) },
+          habits: Array.isArray(parsed.habits)
+            ? parsed.habits
+            : parsed.isDemoData
+              ? DEFAULT_HABITS.map((h) => ({ ...h }))
+              : [],
+          customQuotes: Array.isArray(parsed.customQuotes)
+            ? parsed.customQuotes
+            : parsed.isDemoData
+              ? DEFAULT_CUSTOM_QUOTES.map((q) => ({ ...q }))
+              : [],
+          partnerCheersSent: parsed.partnerCheersSent ?? {},
         } as AppData;
       }
     }

@@ -17,6 +17,9 @@ export type NavSection =
   | 'sarasai';
 
 export type SleepQuality = 'gilus' | 'ramus' | 'neramus';
+export type TimeSlotId = 'rytas' | 'diena' | 'vakaras';
+export type TaskPriority = 'normal' | 'butina' | 'skubu';
+export type EveningPace = 'ramiai' | 'produktyviai' | 'intensyviai';
 
 export interface DailyFocus {
   id: string;
@@ -29,6 +32,28 @@ export interface DailyTask {
   id: string;
   text: string;
   done: boolean;
+  scope: VisibilityScope;
+  owner: PersonRole;
+  timeSlot?: TimeSlotId;
+  time?: string;
+  reminderTime?: string;
+  priority?: TaskPriority;
+}
+
+export interface DailyHabit {
+  id: string;
+  title: string;
+  scope: VisibilityScope;
+  owner: PersonRole;
+  streakDays?: number;
+  isWater?: boolean;
+  waterTargetL?: number;
+}
+
+export interface DailyQuote {
+  id: string;
+  text: string;
+  author: string;
   scope: VisibilityScope;
   owner: PersonRole;
 }
@@ -55,6 +80,12 @@ export interface PersonDayLog {
   note: string;
   focuses: DailyFocus[];
   trackers: DayTrackers;
+  habitsDone?: Record<string, boolean>;
+  waterLiters?: number;
+  dailyInsight?: string;
+  eveningPace?: EveningPace | null;
+  eveningBestWin?: string;
+  eveningCompleted?: boolean;
 }
 
 export interface DayRecord {
@@ -217,6 +248,9 @@ export interface AppData {
   >;
   journal: JournalEntry[];
   lists: SharedListItem[];
+  habits?: DailyHabit[];
+  customQuotes?: DailyQuote[];
+  partnerCheersSent?: Record<string, boolean>;
 }
 
 export type SyncStatus = 'local' | 'connecting' | 'synced' | 'offline' | 'error';

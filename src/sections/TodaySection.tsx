@@ -1,28 +1,39 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  ArrowRight,
+  Bell,
   Check,
   ChevronLeft,
   ChevronRight,
-  Coffee,
   Droplets,
   Edit3,
+  Flame,
   Heart,
+  ImagePlus,
   Minus,
   Moon,
-  Pill,
+  Pencil,
   Plus,
-  SlidersHorizontal,
+  Quote,
+  RefreshCw,
+  RotateCcw,
   Sparkles,
+  Sun,
+  Sunrise,
+  Target,
   Trash2,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   AppData,
+  DailyTask,
+  EveningPace,
+  MonthPhoto,
   PersonDayLog,
   PersonRole,
-  SleepQuality,
-  TrackerSettings,
+  TaskPriority,
+  TimeSlotId,
   ViewMode,
   VisibilityScope,
 } from '../types';
@@ -30,19 +41,14 @@ import {
   addDays,
   formatLithuanianDate,
   getDefault2027Today,
-  isActual2027Now,
+  getMondayWeekdayIndex,
+  parseDateKey,
+  WEEKDAYS_FULL_LT,
 } from '../lib/dates2027';
-import { calculateRhythmWindow, getDayRecord } from '../lib/rhythm';
-import { createId } from '../lib/storage';
-import { ScopeBadge, ScopeFilterTabs, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
-
-const MOOD_LABELS = ['', 'Sunki', 'Prislopinta', 'Rami', 'Šviesi', 'Pakili'];
-const ENERGY_LABELS = ['', 'Išsekusi', 'Žema', 'Vidutinė', 'Gera', 'Kupina'];
-const SLEEP_QUALITY_OPTIONS: { id: SleepQuality; label: string }[] = [
-  { id: 'gilus', label: 'Gilus' },
-  { id: 'ramus', label: 'Ramus' },
-  { id: 'neramus', label: 'Neramus' },
-];
+import { getDayRecord } from '../lib/rhythm';
+import { createId, getRoleDisplayName } from '../lib/storage';
+import { ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
+import { MiniCalendarPopover } from '../components/MiniCalendarPopover';
 
 interface TodaySectionProps {
   data: AppData;
@@ -54,41 +60,114 @@ interface TodaySectionProps {
   onUpdateData: (updater: (prev: AppData) => AppData) => void;
 }
 
-function RhythmRing({ percentage, label, sublabel }: { percentage: number; label: string; sublabel: string }) {
-  const radius = 26;
-  const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (Math.min(100, Math.max(0, percentage)) / 100) * circumference;
+const COLLAPSE_STORAGE_KEY = 'aiskumo-metai-2027:today-collapsed';
 
-  return (
-    <div className="flex items-center gap-3.5">
-      <div className="relative w-16 h-16 shrink-0">
-        <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
-          <circle cx="32" cy="32" r={radius} fill="none" stroke="var(--border-strong)" strokeWidth="5" />
-          <circle
-            cx="32"
-            cy="32"
-            r={radius}
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth="4.5"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={offset}
-            style={{ transition: 'stroke-dashoffset 450ms ease', filter: 'drop-shadow(0 0 6px var(--accent-glow))' }}
-          />
-        </svg>
-        <div className="absolute inset-0 flex items-center justify-center text-sm font-bold tabular-nums">
-          {percentage}%
-        </div>
-      </div>
-      <div className="min-w-0">
-        <p className="text-sm font-semibold">{label}</p>
-        <p className="text-xs leading-snug mt-0.5" style={{ color: 'var(--text-muted)' }}>
-          {sublabel}
-        </p>
-      </div>
-    </div>
-  );
+const TIME_SLOTS: {
+  id: TimeSlotId;
+  label: string;
+  range: string;
+  addPlaceholder: string;
+  defaultTime: string;
+  icon: typeof Sunrise;
+  bgDark: string;
+}[] = [
+  {
+    id: 'rytas',
+    label: 'RYTAS',
+    range: '06:00 – 12:00',
+    addPlaceholder: 'Pridėti užduotį į Rytą...',
+    defaultTime: '08:30',
+    icon: Sunrise,
+    bgDark: 'var(--slot-rytas)',
+  },
+  {
+    id: 'diena',
+    label: 'DIENA',
+    range: '12:00 – 18:00',
+    addPlaceholder: 'Pridėti užduotį į Dieną...',
+    defaultTime: '14:00',
+    icon: Sun,
+    bgDark: 'var(--slot-diena)',
+  },
+  {
+    id: 'vakaras',
+    label: 'VAKARAS',
+    range: '18:00 – 22:30',
+    addPlaceholder: 'Pridėti užduotį į Vakarą...',
+    defaultTime: '19:30',
+    icon: Moon,
+    bgDark: 'var(--slot-vakaras)',
+  },
+];
+
+const AUTO_QUOTES: { text: string; author: string }[] = [
+  { text: 'Mažos pergalės kasdien kuria didelius pokyčius. Šiandien dėmesys ramybei.', author: 'Aiškumo Metai' },
+  { text: 'Nebūtina padaryti visko šiandien – užtenka ramiai padaryti tai, kas iš tiesų svarbu.', author: 'Dienos priminimas' },
+  { text: 'Aiškumas ateina ne tada, kai galvoji daugiau, o tada, kai žengi vieną konkretų žingsnį.', author: 'Dienos įkvėpimas' },
+  { text: 'Tikras tempas yra tas, kurį gali išlaikyti su šypsena ir rytoj.', author: 'Ramus ritmas' },
+  { text: 'Diena tampa prasminga tada, kai skiri laiko ir darbams, ir žmogui šalia.', author: 'Mūsų pusiausvyra' },
+  { text: 'Net vienas užbaigtas svarbus darbas keičia visos dienos nuotaiką.', author: 'Dienos fokusas' },
+  { text: 'Kantrybė ir nuoseklumas tyliai aplenkia skubėjimą.', author: '2027 · Nauja pradžia' },
+  { text: 'Prieš imantis naujų tikslų, įvertink tai, ką jau šiandien padarei gerai.', author: 'Vakaro mintis' },
+  { text: 'Geriausias planas yra toks, kuriame lieka vietos kvėpuoti.', author: 'Aiškumo Metai' },
+  { text: 'Kiekvienas rytas – švarus lapas, be vakarykščios kaltės.', author: 'Nauja diena' },
+];
+
+const PACE_OPTIONS: { id: EveningPace; label: string }[] = [
+  { id: 'ramiai', label: 'Ramiai' },
+  { id: 'produktyviai', label: 'Produktyviai' },
+  { id: 'intensyviai', label: 'Intensyviai' },
+];
+
+function getSeasonLabel(month: number): string {
+  if (month === 12 || month <= 2) return 'Šią žiemą';
+  if (month <= 5) return 'Šį pavasarį';
+  if (month <= 8) return 'Šią vasarą';
+  return 'Šį rudenį';
+}
+
+function getNextPriority(current?: TaskPriority): TaskPriority {
+  if (!current || current === 'normal') return 'butina';
+  if (current === 'butina') return 'skubu';
+  return 'normal';
+}
+
+function compressVisionImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 640;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(reader.result as string);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.onerror = reject;
+      img.src = reader.result as string;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+interface UndoToastState {
+  message: string;
+  remainingSec: number;
+  restore: () => void;
 }
 
 export function TodaySection({
@@ -101,32 +180,117 @@ export function TodaySection({
   onUpdateData,
 }: TodaySectionProps) {
   const scopeLabels = useScopeLabels();
-  const [focusInput, setFocusInput] = useState('');
-  const [editingFocusId, setEditingFocusId] = useState<string | null>(null);
-  const [editingFocusText, setEditingFocusText] = useState('');
-  const [taskInput, setTaskInput] = useState('');
-  const [taskScope, setTaskScope] = useState<VisibilityScope>(viewMode === 'musu' ? 'bendras' : 'as');
-  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
-  const [editingTaskText, setEditingTaskText] = useState('');
-  const [trackerConfigOpen, setTrackerConfigOpen] = useState(false);
-  const [newSupplement, setNewSupplement] = useState('');
-
-  useEffect(() => {
-    setTaskScope(viewMode === 'musu' ? 'bendras' : 'as');
-  }, [viewMode]);
-
   const defaultToday = getDefault2027Today();
   const dayRecord = getDayRecord(data, selectedDate);
   const log = dayRecord.byPerson[role];
-  const trackerSettings = data.trackerSettings[role];
+  const { month: selectedMonth } = parseDateKey(selectedDate);
+  const weekdayLabel = WEEKDAYS_FULL_LT[getMondayWeekdayIndex(selectedDate)];
 
-  const rhythm7 = calculateRhythmWindow(data, selectedDate, 7, role);
-  const rhythm30 = calculateRhythmWindow(data, selectedDate, 30, role);
-
-  const visibleTasks = dayRecord.tasks.filter((t) => {
-    if (viewMode === 'as') return t.scope === 'as' && t.owner === role;
-    return (t.scope === 'as' && t.owner === role) || t.scope === 'bendras';
+  // Sutraukiamos kortelės ir laiko langai (išsaugoma naršyklėje)
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem(COLLAPSE_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
   });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(COLLAPSE_STORAGE_KEY, JSON.stringify(collapsed));
+    } catch {
+      // ignore
+    }
+  }, [collapsed]);
+
+  const toggleCollapse = (key: string) => setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  // Partnerio tylus motyvacinis pranešimas viršuje
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+
+  // Užduočių kūrimo ir redagavimo būsenos
+  const [addingSlot, setAddingSlot] = useState<TimeSlotId | null>(null);
+  const [slotTitle, setSlotTitle] = useState('');
+  const [slotTime, setSlotTime] = useState('09:00');
+  const [slotReminder, setSlotReminder] = useState('');
+  const [slotPriority, setSlotPriority] = useState<TaskPriority>('normal');
+  const [slotScope, setSlotScope] = useState<VisibilityScope>(viewMode === 'musu' ? 'bendras' : 'as');
+
+  const [quickTaskText, setQuickTaskText] = useState('');
+  const [quickTaskScope, setQuickTaskScope] = useState<VisibilityScope>(viewMode === 'musu' ? 'bendras' : 'as');
+
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<{
+    text: string;
+    time: string;
+    reminderTime: string;
+    priority: TaskPriority;
+    timeSlot: TimeSlotId;
+    scope: VisibilityScope;
+  } | null>(null);
+
+  // Fokusai
+  const [focusFormOpen, setFocusFormOpen] = useState(false);
+  const [focusInput, setFocusInput] = useState('');
+
+  // Įpročiai
+  const [habitFormOpen, setHabitFormOpen] = useState(false);
+  const [habitInput, setHabitInput] = useState('');
+  const [habitScope, setHabitScope] = useState<VisibilityScope>('as');
+
+  // Vizijų lenta
+  const [visionFormOpen, setVisionFormOpen] = useState(false);
+  const [visionCaption, setVisionCaption] = useState('');
+  const [visionUrl, setVisionUrl] = useState('');
+  const [visionLightbox, setVisionLightbox] = useState<MonthPhoto | null>(null);
+
+  // Citatos ir mintys
+  const [quoteIdx, setQuoteIdx] = useState<number>(0);
+  const [quoteFormOpen, setQuoteFormOpen] = useState(false);
+  const [quoteDraft, setQuoteDraft] = useState('');
+  const [quoteAuthorDraft, setQuoteAuthorDraft] = useState('');
+  const [quoteScope, setQuoteScope] = useState<VisibilityScope>(viewMode === 'musu' ? 'bendras' : 'as');
+
+  // Undo (Atšaukti) juosta apačioje
+  const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
+  const undoIntervalRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const nextDefaultScope: VisibilityScope = viewMode === 'musu' ? 'bendras' : 'as';
+    setQuickTaskScope(nextDefaultScope);
+    setSlotScope(nextDefaultScope);
+    setQuoteScope(nextDefaultScope);
+  }, [viewMode]);
+
+  useEffect(() => {
+    if (!visionLightbox) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setVisionLightbox(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [visionLightbox]);
+
+  useEffect(() => {
+    return () => {
+      if (undoIntervalRef.current) window.clearInterval(undoIntervalRef.current);
+    };
+  }, []);
+
+  const showUndoToast = (message: string, restore: () => void) => {
+    if (undoIntervalRef.current) window.clearInterval(undoIntervalRef.current);
+    setUndoToast({ message, remainingSec: 4, restore });
+    undoIntervalRef.current = window.setInterval(() => {
+      setUndoToast((prev) => {
+        if (!prev || prev.remainingSec <= 1) {
+          if (undoIntervalRef.current) window.clearInterval(undoIntervalRef.current);
+          return null;
+        }
+        return { ...prev, remainingSec: prev.remainingSec - 1 };
+      });
+    }, 1000);
+  };
 
   const updatePersonLog = (updater: (prev: PersonDayLog) => PersonDayLog) => {
     onUpdateData((prev) => {
@@ -144,13 +308,223 @@ export function TodaySection({
     });
   };
 
-  const updateTrackerSettings = (updater: (prev: TrackerSettings) => TrackerSettings) => {
-    onUpdateData((prev) => ({
-      ...prev,
-      trackerSettings: { ...prev.trackerSettings, [role]: updater(prev.trackerSettings[role]) },
-    }));
+  // Matomos užduotys: „Aš“ -> tik mano, „Mūsų“ -> mano + bendros
+  const visibleTasks = useMemo(() => {
+    return dayRecord.tasks.filter((t) => {
+      if (viewMode === 'as') return t.scope === 'as' && t.owner === role;
+      return (t.scope === 'as' && t.owner === role) || t.scope === 'bendras';
+    });
+  }, [dayRecord.tasks, role, viewMode]);
+
+  // Šiandienos progresas (priklauso nuo Aš vs Mūsų!)
+  const progressDoneCount = visibleTasks.filter((t) => t.done).length;
+  const progressTotalCount = visibleTasks.length;
+  const progressPct = progressTotalCount === 0 ? 0 : Math.round((progressDoneCount / progressTotalCount) * 100);
+  const undoneTasksCount = progressTotalCount - progressDoneCount;
+
+  // Partnerio tylus motyvacinis progresas
+  const otherRole: PersonRole = role === 'as' ? 'partneris' : 'as';
+  const partnerName = getRoleDisplayName(data, otherRole);
+  const partnerTasks = useMemo(
+    () => dayRecord.tasks.filter((t) => t.owner === otherRole && t.scope === 'as'),
+    [dayRecord.tasks, otherRole]
+  );
+  const partnerDone = partnerTasks.filter((t) => t.done).length;
+  const partnerPct = partnerTasks.length > 0 ? Math.round((partnerDone / partnerTasks.length) * 100) : 0;
+  const cheerSent = Boolean(data.partnerCheersSent?.[selectedDate]);
+  const showPartnerBanner = !bannerDismissed && partnerTasks.length > 0 && partnerPct >= 50;
+
+  // Užduočių veiksmai
+  const addTask = (payload: {
+    text: string;
+    timeSlot: TimeSlotId;
+    time?: string;
+    reminderTime?: string;
+    priority?: TaskPriority;
+    scope: VisibilityScope;
+  }) => {
+    const trimmed = payload.text.trim();
+    if (!trimmed) return;
+    const newTask: DailyTask = {
+      id: createId('tsk'),
+      text: trimmed,
+      done: false,
+      scope: payload.scope,
+      owner: role,
+      timeSlot: payload.timeSlot,
+      time: payload.time?.trim() || undefined,
+      reminderTime: payload.reminderTime?.trim() || undefined,
+      priority: payload.priority ?? 'normal',
+    };
+    onUpdateData((prev) => {
+      const currentRecord = getDayRecord(prev, selectedDate);
+      return {
+        ...prev,
+        days: {
+          ...prev.days,
+          [selectedDate]: {
+            ...currentRecord,
+            tasks: [...currentRecord.tasks, newTask],
+          },
+        },
+      };
+    });
+    if (payload.scope === 'bendras' && viewMode === 'as') {
+      onChangeViewMode('musu');
+    }
   };
 
+  const handleToggleTask = (task: DailyTask) => {
+    const prevTasks = dayRecord.tasks;
+    const nextDone = !task.done;
+    onUpdateData((prev) => {
+      const rec = getDayRecord(prev, selectedDate);
+      return {
+        ...prev,
+        days: {
+          ...prev.days,
+          [selectedDate]: {
+            ...rec,
+            tasks: rec.tasks.map((t) => (t.id === task.id ? { ...t, done: nextDone } : t)),
+          },
+        },
+      };
+    });
+    showUndoToast(
+      nextDone ? `Atlikta · „${task.text}“` : `Grąžinta · „${task.text}“`,
+      () => {
+        onUpdateData((prev) => {
+          const rec = getDayRecord(prev, selectedDate);
+          return { ...prev, days: { ...prev.days, [selectedDate]: { ...rec, tasks: prevTasks } } };
+        });
+      }
+    );
+  };
+
+  const handleCyclePriority = (task: DailyTask) => {
+    const nextP = getNextPriority(task.priority);
+    onUpdateData((prev) => {
+      const rec = getDayRecord(prev, selectedDate);
+      return {
+        ...prev,
+        days: {
+          ...prev.days,
+          [selectedDate]: {
+            ...rec,
+            tasks: rec.tasks.map((t) => (t.id === task.id ? { ...t, priority: nextP } : t)),
+          },
+        },
+      };
+    });
+  };
+
+  const handleDeleteTask = (task: DailyTask) => {
+    const prevTasks = dayRecord.tasks;
+    onUpdateData((prev) => {
+      const rec = getDayRecord(prev, selectedDate);
+      return {
+        ...prev,
+        days: {
+          ...prev.days,
+          [selectedDate]: {
+            ...rec,
+            tasks: rec.tasks.filter((t) => t.id !== task.id),
+          },
+        },
+      };
+    });
+    showUndoToast(`Pašalinta · „${task.text}“`, () => {
+      onUpdateData((prev) => {
+        const rec = getDayRecord(prev, selectedDate);
+        return { ...prev, days: { ...prev.days, [selectedDate]: { ...rec, tasks: prevTasks } } };
+      });
+    });
+  };
+
+  const startEditTask = (task: DailyTask) => {
+    setEditingTaskId(task.id);
+    setEditDraft({
+      text: task.text,
+      time: task.time ?? '',
+      reminderTime: task.reminderTime ?? '',
+      priority: task.priority ?? 'normal',
+      timeSlot: task.timeSlot ?? 'diena',
+      scope: task.scope,
+    });
+  };
+
+  const saveEditTask = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTaskId || !editDraft || !editDraft.text.trim()) return;
+    onUpdateData((prev) => {
+      const rec = getDayRecord(prev, selectedDate);
+      return {
+        ...prev,
+        days: {
+          ...prev.days,
+          [selectedDate]: {
+            ...rec,
+            tasks: rec.tasks.map((t) =>
+              t.id === editingTaskId
+                ? {
+                    ...t,
+                    text: editDraft.text.trim(),
+                    time: editDraft.time.trim() || undefined,
+                    reminderTime: editDraft.reminderTime.trim() || undefined,
+                    priority: editDraft.priority,
+                    timeSlot: editDraft.timeSlot,
+                    scope: editDraft.scope,
+                  }
+                : t
+            ),
+          },
+        },
+      };
+    });
+    if (editDraft.scope === 'bendras' && viewMode === 'as') onChangeViewMode('musu');
+    setEditingTaskId(null);
+    setEditDraft(null);
+  };
+
+  // Perkelti visas neįvykdytas užduotis į rytojų (su Undo!)
+  const handleMoveUndoneToTomorrow = () => {
+    const undone = visibleTasks.filter((t) => !t.done);
+    if (undone.length === 0 || selectedDate >= '2027-12-31') return;
+    const tomorrowKey = addDays(selectedDate, 1);
+    const undoneIds = new Set(undone.map((u) => u.id));
+    const prevTodayTasks = dayRecord.tasks;
+    const prevTomorrowTasks = getDayRecord(data, tomorrowKey).tasks;
+
+    onUpdateData((prev) => {
+      const recToday = getDayRecord(prev, selectedDate);
+      const recTomorrow = getDayRecord(prev, tomorrowKey);
+      return {
+        ...prev,
+        days: {
+          ...prev.days,
+          [selectedDate]: { ...recToday, tasks: recToday.tasks.filter((t) => !undoneIds.has(t.id)) },
+          [tomorrowKey]: { ...recTomorrow, tasks: [...recTomorrow.tasks, ...undone] },
+        },
+      };
+    });
+
+    showUndoToast(`Perkelta į rytojų (${undone.length} užd.)`, () => {
+      onUpdateData((prev) => {
+        const recToday = getDayRecord(prev, selectedDate);
+        const recTomorrow = getDayRecord(prev, tomorrowKey);
+        return {
+          ...prev,
+          days: {
+            ...prev.days,
+            [selectedDate]: { ...recToday, tasks: prevTodayTasks },
+            [tomorrowKey]: { ...recTomorrow, tasks: prevTomorrowTasks },
+          },
+        };
+      });
+    });
+  };
+
+  // Fokusai
   const handleAddFocus = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = focusInput.trim();
@@ -160,551 +534,1393 @@ export function TodaySection({
       focuses: [...prev.focuses, { id: createId('foc'), text: trimmed, done: false, owner: role }],
     }));
     setFocusInput('');
+    setFocusFormOpen(false);
   };
 
-  const handleAddTask = (e: React.FormEvent) => {
+  // Įpročiai
+  const visibleHabits = useMemo(() => {
+    const list = data.habits ?? [];
+    return list.filter((h) =>
+      viewMode === 'as' ? h.scope === 'as' && h.owner === role : (h.scope === 'as' && h.owner === role) || h.scope === 'bendras'
+    );
+  }, [data.habits, role, viewMode]);
+
+  const waterLiters = log.waterLiters ?? 0;
+  const habitsDoneMap = log.habitsDone ?? {};
+  const habitsCompletedCount = visibleHabits.filter((h) =>
+    h.isWater ? waterLiters >= (h.waterTargetL ?? 2) : Boolean(habitsDoneMap[h.id])
+  ).length;
+
+  const handleToggleHabit = (habitId: string) => {
+    updatePersonLog((prev) => {
+      const current = prev.habitsDone ?? {};
+      return { ...prev, habitsDone: { ...current, [habitId]: !current[habitId] } };
+    });
+  };
+
+  const handleStepWater = (targetL: number) => {
+    updatePersonLog((prev) => {
+      const current = prev.waterLiters ?? 0;
+      const next = current >= targetL ? 0 : Math.min(targetL, Math.round((current + 0.25) * 100) / 100);
+      return { ...prev, waterLiters: next };
+    });
+  };
+
+  const handleAddHabit = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = taskInput.trim();
+    const trimmed = habitInput.trim();
     if (!trimmed) return;
-    onUpdateData((prev) => {
-      const currentRecord = getDayRecord(prev, selectedDate);
-      return {
-        ...prev,
-        days: {
-          ...prev.days,
-          [selectedDate]: {
-            ...currentRecord,
-            tasks: [...currentRecord.tasks, { id: createId('tsk'), text: trimmed, done: false, scope: taskScope, owner: role }],
-          },
-        },
-      };
-    });
-    if (taskScope === 'bendras' && viewMode === 'as') onChangeViewMode('musu');
-    setTaskInput('');
+    onUpdateData((prev) => ({
+      ...prev,
+      habits: [...(prev.habits ?? []), { id: createId('hab'), title: trimmed, scope: habitScope, owner: role, streakDays: 1 }],
+    }));
+    if (habitScope === 'bendras' && viewMode === 'as') onChangeViewMode('musu');
+    setHabitInput('');
+    setHabitFormOpen(false);
   };
 
-  const handleToggleTask = (id: string) => {
-    onUpdateData((prev) => {
-      const currentRecord = getDayRecord(prev, selectedDate);
-      return {
-        ...prev,
-        days: {
-          ...prev.days,
-          [selectedDate]: {
-            ...currentRecord,
-            tasks: currentRecord.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)),
-          },
-        },
-      };
-    });
-  };
-
-  const handleSaveTaskEdit = (id: string) => {
-    const trimmed = editingTaskText.trim();
-    if (!trimmed) return;
-    onUpdateData((prev) => {
-      const currentRecord = getDayRecord(prev, selectedDate);
-      return {
-        ...prev,
-        days: {
-          ...prev.days,
-          [selectedDate]: {
-            ...currentRecord,
-            tasks: currentRecord.tasks.map((t) => (t.id === id ? { ...t, text: trimmed } : t)),
-          },
-        },
-      };
-    });
-    setEditingTaskId(null);
-  };
-
-  const handleDeleteTask = (id: string) => {
-    onUpdateData((prev) => {
-      const currentRecord = getDayRecord(prev, selectedDate);
-      return {
-        ...prev,
-        days: {
-          ...prev.days,
-          [selectedDate]: { ...currentRecord, tasks: currentRecord.tasks.filter((t) => t.id !== id) },
-        },
-      };
-    });
-  };
-
-  const handleAddSupplement = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = newSupplement.trim();
-    if (!trimmed) return;
-    if (!trackerSettings.supplementList.includes(trimmed)) {
-      updateTrackerSettings((prev) => ({ ...prev, supplementList: [...prev.supplementList, trimmed] }));
+  // Mini Vizijų lenta (ima šio mėnesio arba artimiausio mėnesio nuotraukas)
+  const visionPhotos = useMemo(() => {
+    const pickFromMonth = (m: number) =>
+      (data.months[m]?.photos ?? []).filter(
+        (p) =>
+          !p.isNoteCard &&
+          Boolean(p.imageUrl) &&
+          (viewMode === 'as' ? p.scope === 'as' && p.owner === role : (p.scope === 'as' && p.owner === role) || p.scope === 'bendras')
+      );
+    let found = pickFromMonth(selectedMonth);
+    if (found.length < 3) {
+      const existingIds = new Set(found.map((f) => f.id));
+      for (let m = 1; m <= 12 && found.length < 3; m++) {
+        if (m === selectedMonth) continue;
+        for (const p of pickFromMonth(m)) {
+          if (!existingIds.has(p.id)) {
+            found = [...found, p];
+            existingIds.add(p.id);
+            if (found.length >= 3) break;
+          }
+        }
+      }
     }
-    setNewSupplement('');
+    return found.slice(0, 3);
+  }, [data.months, role, selectedMonth, viewMode]);
+
+  const handleAddVisionPhoto = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!visionUrl.trim()) return;
+    const scopeToUse: VisibilityScope = viewMode === 'musu' ? 'bendras' : 'as';
+    const newPhoto: MonthPhoto = {
+      id: createId('ph'),
+      caption: visionCaption.trim() || 'Mūsų vizija',
+      date: selectedDate,
+      imageUrl: visionUrl.trim(),
+      owner: role,
+      scope: scopeToUse,
+    };
+    onUpdateData((prev) => ({
+      ...prev,
+      months: {
+        ...prev.months,
+        [selectedMonth]: {
+          ...prev.months[selectedMonth],
+          photos: [newPhoto, ...prev.months[selectedMonth].photos],
+        },
+      },
+    }));
+    setVisionCaption('');
+    setVisionUrl('');
+    setVisionFormOpen(false);
   };
 
-  const anyTrackerEnabled = trackerSettings.water || trackerSettings.sleep || trackerSettings.supplements;
+  // Dienos citatos (tavo / mūsų įkeltos + automatinės motyvacinės)
+  const visibleCustomQuotes = useMemo(
+    () =>
+      (data.customQuotes ?? []).filter((q) =>
+        viewMode === 'as' ? q.scope === 'as' && q.owner === role : (q.scope === 'as' && q.owner === role) || q.scope === 'bendras'
+      ),
+    [data.customQuotes, role, viewMode]
+  );
+
+  const quotePool = useMemo(() => {
+    const custom = visibleCustomQuotes.map((q) => ({
+      id: q.id,
+      text: q.text,
+      author: q.author,
+      scope: q.scope as VisibilityScope | 'auto',
+    }));
+    const auto = AUTO_QUOTES.map((q, idx) => ({
+      id: `auto-${idx}`,
+      text: q.text,
+      author: q.author,
+      scope: 'auto' as const,
+    }));
+    return [...custom, ...auto];
+  }, [visibleCustomQuotes]);
+
+  const activeQuote = quotePool[quoteIdx % quotePool.length] ?? quotePool[0];
+
+  const handleAddCustomQuote = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quoteDraft.trim()) return;
+    onUpdateData((prev) => ({
+      ...prev,
+      customQuotes: [
+        {
+          id: createId('qt'),
+          text: quoteDraft.trim(),
+          author: quoteAuthorDraft.trim() || (quoteScope === 'bendras' ? `${scopeLabels.bendras} mintis` : `${scopeLabels.as} mintis`),
+          scope: quoteScope,
+          owner: role,
+        },
+        ...(prev.customQuotes ?? []),
+      ],
+    }));
+    if (quoteScope === 'bendras' && viewMode === 'as') onChangeViewMode('musu');
+    setQuoteDraft('');
+    setQuoteAuthorDraft('');
+    setQuoteFormOpen(false);
+    setQuoteIdx(0);
+  };
+
+  // Progreso žiedo geometrija
+  const ringR = 50;
+  const ringCirc = 2 * Math.PI * ringR;
+  const ringOffset = ringCirc - (progressPct / 100) * ringCirc;
+  const activeModeColor = viewMode === 'musu' ? 'var(--shared)' : 'var(--accent)';
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <p
-            className="text-xs uppercase tracking-[0.2em] font-semibold"
-            style={{ color: viewMode === 'musu' ? 'var(--shared)' : 'var(--accent)' }}
+    <div className="space-y-5">
+      {/* Tylus partnerio motyvacinis pranešimas viršuje (kaip paveikslėlyje) */}
+      {showPartnerBanner && (
+        <div className="flex justify-center animate-fade-in">
+          <div
+            className="inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-2 rounded-2xl border text-xs sm:text-[13px]"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--accent-soft) 55%, var(--surface))',
+              borderColor: 'color-mix(in srgb, var(--accent) 32%, var(--border))',
+            }}
           >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+            <span>
+              <strong>{partnerName}</strong> dienos progresas jau <strong>{partnerPct} %</strong> (atlikta {partnerDone} iš {partnerTasks.length} užduočių!)
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateData((prev) => ({
+                  ...prev,
+                  partnerCheersSent: { ...(prev.partnerCheersSent ?? {}), [selectedDate]: true },
+                }))
+              }
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-semibold cursor-pointer transition-all hover:brightness-110"
+              style={{
+                backgroundColor: cheerSent ? 'var(--rest-soft)' : 'var(--shared-soft)',
+                borderColor: cheerSent ? 'var(--rest)' : 'var(--shared)',
+                color: cheerSent ? 'var(--rest)' : 'var(--shared)',
+              }}
+            >
+              <Heart className="w-3 h-3 fill-current" />
+              {cheerSent ? 'Palaikymas išsiųstas' : 'Nusiųsti palaikymą'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setBannerDismissed(true)}
+              className="p-1 rounded-lg opacity-65 hover:opacity-100 cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+              aria-label="Uždaryti pranešimą"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Lygiuota dienos antraštė + Mini kalendorius + Grįžti į šiandieną */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-1">
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.22em] font-semibold" style={{ color: activeModeColor }}>
             Šiandiena · {viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}
           </p>
-          <h2 className="font-serif-display text-3xl sm:text-4xl font-semibold mt-1">
+          <h2 className="font-serif-display text-3xl sm:text-4xl font-semibold leading-tight mt-0.5">
             {formatLithuanianDate(selectedDate)}
           </h2>
-          {!isActual2027Now() && selectedDate === defaultToday && (
-            <p className="text-xs mt-1" style={{ color: 'var(--text-subtle)' }}>
-              Peržiūrima 2027 m. pavyzdinė diena. Galite laisvai keisti bet kurią 2027 m. datą.
-            </p>
-          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => onChangeDate(addDays(selectedDate, -1))} className="btn-ghost !p-2.5" aria-label="Ankstesnė diena" disabled={selectedDate <= '2027-01-01'}>
+          <button
+            type="button"
+            onClick={() => onChangeDate(addDays(selectedDate, -1))}
+            disabled={selectedDate <= '2027-01-01'}
+            className="h-[38px] w-[38px] rounded-xl border flex items-center justify-center cursor-pointer disabled:opacity-35 hover:bg-[var(--surface-hover)] transition-colors"
+            style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            aria-label="Ankstesnė diena"
+          >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <input
-            type="date"
-            min="2027-01-01"
-            max="2027-12-31"
-            value={selectedDate}
-            onChange={(e) => {
-              if (e.target.value >= '2027-01-01' && e.target.value <= '2027-12-31') onChangeDate(e.target.value);
-            }}
-            className="input-field !w-auto text-sm font-medium"
-            aria-label="Pasirinkti 2027 metų datą"
-          />
-          <button type="button" onClick={() => onChangeDate(addDays(selectedDate, 1))} className="btn-ghost !p-2.5" aria-label="Kita diena" disabled={selectedDate >= '2027-12-31'}>
+
+          <MiniCalendarPopover selectedDate={selectedDate} onSelectDate={onChangeDate} data={data} />
+
+          <button
+            type="button"
+            onClick={() => onChangeDate(addDays(selectedDate, 1))}
+            disabled={selectedDate >= '2027-12-31'}
+            className="h-[38px] w-[38px] rounded-xl border flex items-center justify-center cursor-pointer disabled:opacity-35 hover:bg-[var(--surface-hover)] transition-colors"
+            style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            aria-label="Kita diena"
+          >
             <ChevronRight className="w-4 h-4" />
           </button>
-          {selectedDate !== defaultToday && (
-            <button type="button" onClick={() => onChangeDate(defaultToday)} className="btn-ghost text-xs">
-              Grįžti į šiandieną
-            </button>
-          )}
+
+          <button
+            type="button"
+            onClick={() => onChangeDate(defaultToday)}
+            className="h-[38px] px-3.5 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
+            style={{
+              backgroundColor: selectedDate === defaultToday ? 'var(--accent-soft)' : 'var(--bg-elevated)',
+              borderColor: selectedDate === defaultToday ? 'var(--accent)' : 'var(--border)',
+              color: selectedDate === defaultToday ? 'var(--accent)' : 'var(--text)',
+            }}
+          >
+            Grįžti į šiandieną
+          </button>
         </div>
       </div>
 
-      <section className="card p-5 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 flex-1">
-            <RhythmRing
-              percentage={rhythm7.percentage}
-              label="7 dienų ritmas"
-              sublabel={rhythm7.isAllRest ? `Visos ${rhythm7.restDays} d. skirtos poilsiui` : `${rhythm7.activeDays} aktyvios · ${rhythm7.restDays} poilsio`}
-            />
-            <RhythmRing
-              percentage={rhythm30.percentage}
-              label="30 dienų ritmas"
-              sublabel={rhythm30.isAllRest ? `Visos ${rhythm30.restDays} d. skirtos poilsiui` : `${rhythm30.activeDays} aktyvios · ${rhythm30.restDays} poilsio`}
-            />
-          </div>
-
-          <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2.5 pt-4 lg:pt-0 border-t lg:border-t-0 lg:border-l lg:pl-6" style={{ borderColor: 'var(--border)' }}>
+      {/* 3 STULPELIŲ „ŠIANDIENA“ DARBALAUKIS (visos kortelės sutraukiamos) */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,0.95fr)_minmax(0,1.08fr)] gap-5 items-start">
+        {/* 1 STULPELIS: ŠIANDIENOS LAIKO LANGAI (3 RĖMAI: Rytas / Diena / Vakaras) */}
+        <section className="card p-4 sm:p-5 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em]" style={{ color: 'var(--text-muted)' }}>
+              Šiandienos laiko langai (3 rėmai) · <span style={{ color: 'var(--text)' }}>{weekdayLabel}</span>
+            </h3>
             <button
               type="button"
-              onClick={() => updatePersonLog((prev) => ({ ...prev, isRestDay: !prev.isRestDay }))}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl border text-sm font-semibold transition-all cursor-pointer"
-              style={{
-                backgroundColor: log.isRestDay ? 'var(--rest)' : 'var(--rest-soft)',
-                borderColor: log.isRestDay ? 'var(--rest)' : 'var(--border-strong)',
-                color: log.isRestDay ? '#0d1a16' : 'var(--rest)',
-              }}
+              onClick={() => toggleCollapse('timeFrames')}
+              className="w-6 h-6 rounded-lg border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)]"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+              title={collapsed.timeFrames ? 'Išskleisti kortelę' : 'Sutraukti kortelę'}
             >
-              <Coffee className="w-4 h-4" />
-              {log.isRestDay ? 'Poilsio diena įjungta' : 'Pažymėti kaip Poilsio dieną'}
+              {collapsed.timeFrames ? <Plus className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
             </button>
-            <p className="text-[11px] lg:text-right max-w-xs" style={{ color: 'var(--text-subtle)' }}>
-              Be serijų (streak) baudų: poilsio dienos saugo jūsų ritmą ir nemažina procento.
-            </p>
           </div>
-        </div>
 
-        {log.isRestDay && (
-          <div className="mt-4 p-3.5 rounded-2xl border flex items-center gap-3 text-sm animate-fade-in" style={{ backgroundColor: 'var(--rest-soft)', borderColor: 'var(--rest)' }}>
-            <Sparkles className="w-4.5 h-4.5 shrink-0" style={{ color: 'var(--rest)' }} />
-            <p>
-              <strong>Šiandien – Poilsio diena.</strong> Nieko neprivalote spėti – leiskite sau atsikvėpti ir sukaupti jėgų kitiems žingsniams.
-            </p>
-          </div>
-        )}
-      </section>
+          {!collapsed.timeFrames && (
+            <>
+              <div className="space-y-3">
+                {TIME_SLOTS.map((slot) => {
+                  const SlotIcon = slot.icon;
+                  const slotCollapsed = Boolean(collapsed[`slot-${slot.id}`]);
+                  const slotTasks = visibleTasks
+                    .filter((t) => (t.timeSlot ?? 'diena') === slot.id)
+                    .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 space-y-6">
-          <section className="card p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 className="font-serif-display text-2xl font-semibold">Dienos fokusai</h3>
-                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  Iki 3 svarbiausių dalykų šiandien – mažiau triukšmo, daugiau aiškumo.
-                </p>
-              </div>
-              <span className="px-3 py-1 rounded-full text-xs font-semibold border whitespace-nowrap shrink-0" style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--border-strong)', color: 'var(--accent)' }}>
-                {log.focuses.length} / 3
-              </span>
-            </div>
-
-            {log.focuses.length === 0 ? (
-              <div className="p-5 rounded-2xl border border-dashed text-center text-sm" style={{ borderColor: 'var(--border-strong)', color: 'var(--text-muted)' }}>
-                Dar neįrašėte dienos fokusų. Pasirinkite 1–3 ramiai įveikiamus dalykus.
-              </div>
-            ) : (
-              <ul className="space-y-2.5">
-                {log.focuses.map((focus, index) => (
-                  <li key={focus.id} className="flex items-center gap-3 p-3.5 rounded-2xl border transition-colors" style={{ backgroundColor: focus.done ? 'var(--accent-soft)' : 'var(--surface-soft)', borderColor: focus.done ? 'var(--border-strong)' : 'var(--border)' }}>
-                    <button
-                      type="button"
-                      onClick={() => updatePersonLog((prev) => ({ ...prev, focuses: prev.focuses.map((f) => (f.id === focus.id ? { ...f, done: !f.done } : f)) }))}
-                      className="w-6 h-6 rounded-full border flex items-center justify-center shrink-0 cursor-pointer"
-                      style={{ backgroundColor: focus.done ? 'var(--accent)' : 'transparent', borderColor: focus.done ? 'var(--accent)' : 'var(--border-strong)', color: 'var(--accent-contrast)' }}
+                  return (
+                    <div
+                      key={slot.id}
+                      className="rounded-2xl border p-3.5 space-y-2.5 transition-colors"
+                      style={{ background: slot.bgDark, borderColor: 'var(--border)' }}
                     >
-                      {focus.done ? <Check className="w-3.5 h-3.5" /> : <span className="text-[11px] font-semibold" style={{ color: 'var(--text-subtle)' }}>{index + 1}</span>}
-                    </button>
-                    {editingFocusId === focus.id ? (
-                      <div className="flex-1 flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={editingFocusText}
-                          onChange={(e) => setEditingFocusText(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && editingFocusText.trim()) {
-                              updatePersonLog((prev) => ({ ...prev, focuses: prev.focuses.map((f) => (f.id === focus.id ? { ...f, text: editingFocusText.trim() } : f)) }));
-                              setEditingFocusId(null);
-                            }
-                            if (e.key === 'Escape') setEditingFocusId(null);
-                          }}
-                          className="input-field !py-1.5 text-sm"
-                          autoFocus
-                        />
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <SlotIcon
+                            className="w-4 h-4 shrink-0"
+                            style={{ color: slot.id === 'vakaras' ? 'var(--shared)' : 'var(--accent)' }}
+                          />
+                          <span className="text-xs font-bold tracking-[0.12em]">
+                            {slot.label}{' '}
+                            <span className="font-normal" style={{ color: 'var(--text-subtle)' }}>
+                              ({slot.range})
+                            </span>
+                          </span>
+                        </div>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (editingFocusText.trim()) {
-                              updatePersonLog((prev) => ({ ...prev, focuses: prev.focuses.map((f) => (f.id === focus.id ? { ...f, text: editingFocusText.trim() } : f)) }));
-                            }
-                            setEditingFocusId(null);
-                          }}
-                          className="btn-primary !py-1.5 !px-2.5 text-xs"
+                          onClick={() => toggleCollapse(`slot-${slot.id}`)}
+                          className="w-5 h-5 rounded-md border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)]"
+                          style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                          title={slotCollapsed ? 'Išskleisti rėmą' : 'Sutraukti rėmą'}
                         >
-                          Išsaugoti
+                          {slotCollapsed ? <Plus className="w-3 h-3" /> : <Minus className="w-3 h-3" />}
                         </button>
                       </div>
-                    ) : (
-                      <>
-                        <span className={`flex-1 text-sm font-medium ${focus.done ? 'line-through opacity-75' : ''}`}>{focus.text}</span>
-                        <button type="button" onClick={() => { setEditingFocusId(focus.id); setEditingFocusText(focus.text); }} className="p-1.5 rounded-lg opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--text-muted)' }}>
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button type="button" onClick={() => updatePersonLog((prev) => ({ ...prev, focuses: prev.focuses.filter((f) => f.id !== focus.id) }))} className="p-1.5 rounded-lg opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--danger)' }}>
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
 
-            {log.focuses.length < 3 ? (
-              <form onSubmit={handleAddFocus} className="flex gap-2">
-                <input type="text" value={focusInput} onChange={(e) => setFocusInput(e.target.value)} placeholder={`Pridėti ${log.focuses.length + 1}-ąjį dienos fokusą...`} className="input-field" />
-                <button type="submit" disabled={!focusInput.trim()} className="btn-primary shrink-0">
-                  <Plus className="w-4 h-4" />
-                  Pridėti
-                </button>
-              </form>
-            ) : (
-              <p className="text-xs italic" style={{ color: 'var(--text-muted)' }}>
-                Pasiekti 3 fokusai – to visiškai pakanka ramiai ir prasmingai dienai.
-              </p>
-            )}
-          </section>
+                      {!slotCollapsed && (
+                        <div className="space-y-1.5">
+                          {slotTasks.map((task) => {
+                            const isShared = task.scope === 'bendras';
+                            const isEditing = editingTaskId === task.id && editDraft;
 
-          <section className="card p-5 sm:p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="font-serif-display text-2xl font-semibold">Užduotys</h3>
-                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {viewMode === 'musu'
-                    ? `Rodomos „${scopeLabels.as}“ ir papildomai „${scopeLabels.bendras}“ užduotys.`
-                    : `Rodomos tik „${scopeLabels.as}“ užduotys.`}
-                </p>
-              </div>
-              <ScopeFilterTabs value={viewMode} onChange={onChangeViewMode} />
-            </div>
+                            if (isEditing) {
+                              return (
+                                <form
+                                  key={task.id}
+                                  onSubmit={saveEditTask}
+                                  className="p-3 rounded-xl border space-y-2.5 animate-fade-in"
+                                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--accent)' }}
+                                >
+                                  <input
+                                    type="text"
+                                    value={editDraft.text}
+                                    onChange={(e) => setEditDraft({ ...editDraft, text: e.target.value })}
+                                    className="input-field !py-1.5 text-xs"
+                                    autoFocus
+                                  />
+                                  <div className="grid grid-cols-3 gap-2">
+                                    <label className="text-[10px] space-y-1" style={{ color: 'var(--text-muted)' }}>
+                                      Laikas
+                                      <input
+                                        type="time"
+                                        value={editDraft.time}
+                                        onChange={(e) => setEditDraft({ ...editDraft, time: e.target.value })}
+                                        className="input-field !py-1 !px-2 text-xs"
+                                      />
+                                    </label>
+                                    <label className="text-[10px] space-y-1" style={{ color: 'var(--text-muted)' }}>
+                                      Priminimas 🔔
+                                      <input
+                                        type="time"
+                                        value={editDraft.reminderTime}
+                                        onChange={(e) => setEditDraft({ ...editDraft, reminderTime: e.target.value })}
+                                        className="input-field !py-1 !px-2 text-xs"
+                                      />
+                                    </label>
+                                    <label className="text-[10px] space-y-1" style={{ color: 'var(--text-muted)' }}>
+                                      Rėmas
+                                      <select
+                                        value={editDraft.timeSlot}
+                                        onChange={(e) => setEditDraft({ ...editDraft, timeSlot: e.target.value as TimeSlotId })}
+                                        className="input-field !py-1 !px-2 text-xs"
+                                      >
+                                        <option value="rytas">Rytas</option>
+                                        <option value="diena">Diena</option>
+                                        <option value="vakaras">Vakaras</option>
+                                      </select>
+                                    </label>
+                                  </div>
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="inline-flex items-center gap-1">
+                                      {(
+                                        [
+                                          { id: 'normal', label: 'Įprasta' },
+                                          { id: 'butina', label: 'Būtina' },
+                                          { id: 'skubu', label: 'Labai skubu' },
+                                        ] as { id: TaskPriority; label: string }[]
+                                      ).map((p) => (
+                                        <button
+                                          key={p.id}
+                                          type="button"
+                                          onClick={() => setEditDraft({ ...editDraft, priority: p.id })}
+                                          className="px-2 py-1 rounded-lg border text-[10px] font-semibold cursor-pointer"
+                                          style={{
+                                            backgroundColor:
+                                              editDraft.priority === p.id
+                                                ? p.id === 'skubu'
+                                                  ? 'var(--danger-soft)'
+                                                  : p.id === 'butina'
+                                                    ? 'var(--accent-soft)'
+                                                    : 'var(--surface-hover)'
+                                                : 'transparent',
+                                            borderColor:
+                                              editDraft.priority === p.id
+                                                ? p.id === 'skubu'
+                                                  ? 'var(--danger)'
+                                                  : p.id === 'butina'
+                                                    ? 'var(--accent)'
+                                                    : 'var(--border-strong)'
+                                                : 'var(--border)',
+                                            color:
+                                              editDraft.priority === p.id
+                                                ? p.id === 'skubu'
+                                                  ? 'var(--danger)'
+                                                  : p.id === 'butina'
+                                                    ? 'var(--accent)'
+                                                    : 'var(--text)'
+                                                : 'var(--text-muted)',
+                                          }}
+                                        >
+                                          {p.label}
+                                        </button>
+                                      ))}
+                                    </div>
+                                    <ScopeSelector value={editDraft.scope} onChange={(s) => setEditDraft({ ...editDraft, scope: s })} compact />
+                                  </div>
+                                  <div className="flex items-center justify-between pt-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        handleDeleteTask(task);
+                                        setEditingTaskId(null);
+                                        setEditDraft(null);
+                                      }}
+                                      className="inline-flex items-center gap-1 text-xs cursor-pointer"
+                                      style={{ color: 'var(--danger)' }}
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      Ištrinti
+                                    </button>
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingTaskId(null);
+                                          setEditDraft(null);
+                                        }}
+                                        className="btn-ghost !py-1 !px-2.5 text-xs"
+                                      >
+                                        Atšaukti
+                                      </button>
+                                      <button type="submit" className="btn-primary !py-1 !px-3 text-xs">
+                                        Išsaugoti
+                                      </button>
+                                    </div>
+                                  </div>
+                                </form>
+                              );
+                            }
 
-            <form onSubmit={handleAddTask} className="space-y-2.5">
-              <input type="text" value={taskInput} onChange={(e) => setTaskInput(e.target.value)} placeholder="Nauja dienos užduotis..." className="input-field" />
-              <div className="flex items-center justify-between gap-2">
-                <ScopeSelector value={taskScope} onChange={setTaskScope} compact />
-                <button type="submit" disabled={!taskInput.trim()} className="btn-primary shrink-0">
-                  <Plus className="w-4 h-4" />
-                  Pridėti
-                </button>
-              </div>
-            </form>
+                            return (
+                              <div
+                                key={task.id}
+                                className="group flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1 py-1.5 px-2 rounded-xl transition-colors hover:bg-[var(--surface-hover)]"
+                              >
+                                {/* Spalvinė AŠ / MŪSŲ žyma */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleTask(task)}
+                                  className="px-1.5 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wide shrink-0 cursor-pointer"
+                                  style={{
+                                    backgroundColor: isShared ? 'var(--shared-soft)' : 'var(--accent-soft)',
+                                    borderColor: isShared
+                                      ? 'color-mix(in srgb, var(--shared) 45%, transparent)'
+                                      : 'color-mix(in srgb, var(--accent) 45%, transparent)',
+                                    color: isShared ? 'var(--shared)' : 'var(--accent)',
+                                  }}
+                                  title="Spustelėkite pažymėti kaip atliktą"
+                                >
+                                  {isShared ? scopeLabels.bendras : scopeLabels.as}
+                                </button>
 
-            {visibleTasks.length === 0 ? (
-              <div className="p-5 rounded-2xl border border-dashed text-center text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
-                Šiam filtrui užduočių kol kas nėra.
-              </div>
-            ) : (
-              <ul className="space-y-2">
-                {visibleTasks.map((task) => {
-                  const isShared = task.scope === 'bendras';
-                  return (
-                    <li
-                      key={task.id}
-                      className="flex items-center gap-3 p-3 rounded-2xl border"
-                      style={{
-                        backgroundColor: 'var(--surface-soft)',
-                        borderColor: 'var(--border)',
-                        borderLeftWidth: '3px',
-                        borderLeftColor: isShared ? 'var(--shared)' : 'var(--accent)',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleToggleTask(task.id)}
-                        className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer"
-                        style={{
-                          backgroundColor: task.done ? (isShared ? 'var(--shared)' : 'var(--accent)') : 'transparent',
-                          borderColor: task.done ? (isShared ? 'var(--shared)' : 'var(--accent)') : 'var(--border-strong)',
-                          color: isShared ? 'var(--shared-contrast)' : 'var(--accent-contrast)',
-                        }}
-                      >
-                        {task.done && <Check className="w-3.5 h-3.5" />}
-                      </button>
-                      {editingTaskId === task.id ? (
-                        <div className="flex-1 flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={editingTaskText}
-                            onChange={(e) => setEditingTaskText(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') handleSaveTaskEdit(task.id);
-                              if (e.key === 'Escape') setEditingTaskId(null);
-                            }}
-                            className="input-field !py-1 text-sm"
-                            autoFocus
-                          />
-                          <button type="button" onClick={() => handleSaveTaskEdit(task.id)} className="btn-primary !py-1 !px-2.5 text-xs">Išsaugoti</button>
+                                {/* Laikas */}
+                                {task.time && (
+                                  <span className="text-[11px] tabular-nums shrink-0 w-9" style={{ color: 'var(--text-subtle)' }}>
+                                    {task.time}
+                                  </span>
+                                )}
+
+                                {/* Užduoties tekstas (paspaudus perbraukia / pažymi atliktą) */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleTask(task)}
+                                  className={`flex-1 min-w-[140px] text-left text-xs sm:text-[13px] leading-snug cursor-pointer sm:truncate ${
+                                    task.done ? 'line-through opacity-55' : 'font-medium'
+                                  }`}
+                                  title={task.text}
+                                >
+                                  {task.text}
+                                </button>
+
+                                {/* Priminimo žadintuvas */}
+                                <button
+                                  type="button"
+                                  onClick={() => startEditTask(task)}
+                                  className={`inline-flex items-center gap-1 text-[10.5px] tabular-nums shrink-0 cursor-pointer transition-opacity ${
+                                    task.reminderTime ? 'opacity-85 hover:opacity-100' : 'opacity-0 group-hover:opacity-65 hover:!opacity-100'
+                                  }`}
+                                  style={{ color: task.reminderTime ? 'var(--text-muted)' : 'var(--text-subtle)' }}
+                                  title={task.reminderTime ? `Priminimas ${task.reminderTime} · Keisti` : 'Nustatyti priminimą / redaguoti'}
+                                >
+                                  <Bell className="w-3 h-3" />
+                                  {task.reminderTime && <span>{task.reminderTime}</span>}
+                                </button>
+
+                                {/* Būsena arba Skubumo mygtukas (Atlikta ✓ / ● BŪTINA / ● LABAI SKUBU) */}
+                                {task.done ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleTask(task)}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold shrink-0 cursor-pointer px-1.5 py-0.5 rounded-md hover:bg-[var(--rest-soft)]"
+                                    style={{ color: 'var(--rest)' }}
+                                    title="Spustelėkite atžymėti"
+                                  >
+                                    Atlikta
+                                    <Check className="w-3 h-3" />
+                                  </button>
+                                ) : task.priority === 'skubu' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCyclePriority(task)}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wide shrink-0 cursor-pointer"
+                                    style={{
+                                      backgroundColor: 'var(--danger-soft)',
+                                      borderColor: 'color-mix(in srgb, var(--danger) 55%, transparent)',
+                                      color: 'var(--danger)',
+                                    }}
+                                    title="Spustelėkite pakeisti svarbumą"
+                                  >
+                                    <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                                    Labai skubu
+                                  </button>
+                                ) : task.priority === 'butina' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCyclePriority(task)}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wide shrink-0 cursor-pointer"
+                                    style={{
+                                      backgroundColor: 'var(--accent-soft)',
+                                      borderColor: 'color-mix(in srgb, var(--accent) 48%, transparent)',
+                                      color: 'var(--accent)',
+                                    }}
+                                    title="Spustelėkite pakeisti į Labai skubu arba Įprasta"
+                                  >
+                                    <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                                    Būtina
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCyclePriority(task)}
+                                    className="opacity-0 group-hover:opacity-75 hover:!opacity-100 px-1.5 py-0.5 rounded-md border text-[10px] font-medium shrink-0 cursor-pointer transition-opacity"
+                                    style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                                    title="Pažymėti kaip Būtina"
+                                  >
+                                    Būtina
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => startEditTask(task)}
+                                  className="opacity-0 group-hover:opacity-75 hover:!opacity-100 p-1 rounded cursor-pointer transition-opacity shrink-0"
+                                  style={{ color: 'var(--text-muted)' }}
+                                  aria-label="Redaguoti užduotį"
+                                >
+                                  <Edit3 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            );
+                          })}
+
+                          {/* Pridėti užduotį tiesiai į šį laiko rėmą */}
+                          {addingSlot === slot.id ? (
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                addTask({
+                                  text: slotTitle,
+                                  timeSlot: slot.id,
+                                  time: slotTime,
+                                  reminderTime: slotReminder,
+                                  priority: slotPriority,
+                                  scope: slotScope,
+                                });
+                                setSlotTitle('');
+                                setSlotReminder('');
+                                setSlotPriority('normal');
+                                setAddingSlot(null);
+                              }}
+                              className="p-2.5 rounded-xl border space-y-2 mt-1 animate-fade-in"
+                              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)' }}
+                            >
+                              <input
+                                type="text"
+                                value={slotTitle}
+                                onChange={(e) => setSlotTitle(e.target.value)}
+                                placeholder={slot.addPlaceholder}
+                                className="input-field !py-1.5 text-xs"
+                                autoFocus
+                              />
+                              <div className="flex flex-wrap items-center gap-2">
+                                <input
+                                  type="time"
+                                  value={slotTime}
+                                  onChange={(e) => setSlotTime(e.target.value)}
+                                  className="input-field !w-24 !py-1 !px-2 text-xs"
+                                  title="Užduoties laikas"
+                                />
+                                <label className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                  <Bell className="w-3 h-3" />
+                                  <input
+                                    type="time"
+                                    value={slotReminder}
+                                    onChange={(e) => setSlotReminder(e.target.value)}
+                                    className="input-field !w-24 !py-1 !px-2 text-xs"
+                                    title="Priminimo laikas"
+                                  />
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => setSlotPriority((p) => getNextPriority(p))}
+                                  className="px-2 py-1 rounded-lg border text-[10.5px] font-semibold cursor-pointer"
+                                  style={{
+                                    backgroundColor:
+                                      slotPriority === 'skubu'
+                                        ? 'var(--danger-soft)'
+                                        : slotPriority === 'butina'
+                                          ? 'var(--accent-soft)'
+                                          : 'var(--bg-elevated)',
+                                    borderColor:
+                                      slotPriority === 'skubu'
+                                        ? 'var(--danger)'
+                                        : slotPriority === 'butina'
+                                          ? 'var(--accent)'
+                                          : 'var(--border)',
+                                    color:
+                                      slotPriority === 'skubu'
+                                        ? 'var(--danger)'
+                                        : slotPriority === 'butina'
+                                          ? 'var(--accent)'
+                                          : 'var(--text-muted)',
+                                  }}
+                                >
+                                  {slotPriority === 'skubu' ? 'Labai skubu' : slotPriority === 'butina' ? 'Būtina' : 'Įprasta'}
+                                </button>
+                              </div>
+                              <div className="flex items-center justify-between gap-2">
+                                <ScopeSelector value={slotScope} onChange={setSlotScope} compact />
+                                <div className="flex items-center gap-1.5">
+                                  <button type="button" onClick={() => setAddingSlot(null)} className="btn-ghost !py-1 !px-2 text-xs">
+                                    Atšaukti
+                                  </button>
+                                  <button type="submit" disabled={!slotTitle.trim()} className="btn-primary !py-1 !px-3 text-xs">
+                                    Pridėti
+                                  </button>
+                                </div>
+                              </div>
+                            </form>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAddingSlot(slot.id);
+                                setSlotTime(slot.defaultTime);
+                                setSlotReminder('');
+                                setSlotPriority('normal');
+                                setSlotScope(viewMode === 'musu' ? 'bendras' : 'as');
+                              }}
+                              className="w-full text-left px-2 py-1 text-xs cursor-pointer transition-colors hover:text-[var(--text)]"
+                              style={{ color: 'var(--text-subtle)' }}
+                            >
+                              + {slot.addPlaceholder}
+                            </button>
+                          )}
                         </div>
-                      ) : (
-                        <>
-                          <span className={`flex-1 text-sm ${task.done ? 'line-through opacity-65' : ''}`}>{task.text}</span>
-                          <ScopeBadge scope={task.scope} />
-                          <button type="button" onClick={() => { setEditingTaskId(task.id); setEditingTaskText(task.text); }} className="p-1.5 rounded-lg opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--text-muted)' }}>
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button type="button" onClick={() => handleDeleteTask(task.id)} className="p-1.5 rounded-lg opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--danger)' }}>
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </>
                       )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        </div>
-
-        <div className="lg:col-span-5 space-y-6">
-          <section className="card p-5 sm:p-6 space-y-5">
-            <div>
-              <h3 className="font-serif-display text-2xl font-semibold">Savijauta ir energija</h3>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Švelnus stabtelėjimas įsivertinti, kaip šiandien jaučiatės (1–5).</p>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs font-medium">
-                <span className="inline-flex items-center gap-1.5"><Heart className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />Nuotaika</span>
-                <span style={{ color: 'var(--accent)' }}>{log.mood ? `${log.mood} · ${MOOD_LABELS[log.mood]}` : 'Nepažymėta'}</span>
-              </div>
-              <div className="grid grid-cols-5 gap-2">
-                {[1, 2, 3, 4, 5].map((val) => {
-                  const active = log.mood === val;
-                  return (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => updatePersonLog((prev) => ({ ...prev, mood: prev.mood === val ? null : val }))}
-                      className="py-2.5 rounded-xl border text-center transition-all cursor-pointer"
-                      style={{ backgroundColor: active ? 'var(--accent)' : 'var(--surface-soft)', borderColor: active ? 'var(--accent)' : 'var(--border)', color: active ? 'var(--accent-contrast)' : 'var(--text)' }}
-                    >
-                      <div className="text-sm font-bold leading-none">{val}</div>
-                      <div className="text-[9.5px] tracking-tight mt-1 px-0.5 leading-tight" style={{ opacity: active ? 0.92 : 0.72 }}>{MOOD_LABELS[val]}</div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
-            </div>
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs font-medium">
-                <span className="inline-flex items-center gap-1.5"><Zap className="w-3.5 h-3.5" style={{ color: 'var(--rest)' }} />Energija</span>
-                <span style={{ color: 'var(--rest)' }}>{log.energy ? `${log.energy} · ${ENERGY_LABELS[log.energy]}` : 'Nepažymėta'}</span>
-              </div>
-              <div className="grid grid-cols-5 gap-2">
-                {[1, 2, 3, 4, 5].map((val) => {
-                  const active = log.energy === val;
-                  return (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => updatePersonLog((prev) => ({ ...prev, energy: prev.energy === val ? null : val }))}
-                      className="py-2.5 rounded-xl border text-center transition-all cursor-pointer"
-                      style={{ backgroundColor: active ? 'var(--rest)' : 'var(--surface-soft)', borderColor: active ? 'var(--rest)' : 'var(--border)', color: active ? '#0c1a16' : 'var(--text)' }}
-                    >
-                      <div className="text-sm font-bold leading-none">{val}</div>
-                      <div className="text-[9.5px] tracking-tight mt-1 px-0.5 leading-tight" style={{ opacity: active ? 0.92 : 0.72 }}>{ENERGY_LABELS[val]}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+              {/* Greitas pridėjimas kortelės apačioje su AŠ / MŪSŲ mygtukais */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!quickTaskText.trim()) return;
+                  addTask({ text: quickTaskText, timeSlot: 'diena', scope: quickTaskScope });
+                  setQuickTaskText('');
+                }}
+                className="flex items-center gap-2 p-2 rounded-xl border"
+                style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)' }}
+              >
+                <Plus className="w-4 h-4 ml-1 shrink-0" style={{ color: 'var(--text-subtle)' }} />
+                <input
+                  type="text"
+                  value={quickTaskText}
+                  onChange={(e) => setQuickTaskText(e.target.value)}
+                  placeholder="Pridėti užduotį į laiko langą..."
+                  className="flex-1 bg-transparent text-xs sm:text-sm outline-none min-w-0"
+                  style={{ color: 'var(--text)' }}
+                />
+                <ScopeSelector value={quickTaskScope} onChange={setQuickTaskScope} compact />
+              </form>
+            </>
+          )}
+        </section>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium block" style={{ color: 'var(--text-muted)' }}>Trumpa dienos mintis arba pastebėjimas</label>
-              <textarea rows={2} value={log.note} onChange={(e) => updatePersonLog((prev) => ({ ...prev, note: e.target.value }))} placeholder="Kas šiandien suteikė ramybės ar džiaugsmo?" className="input-field resize-none text-sm" />
-            </div>
-          </section>
-
-          <section className="card p-5 sm:p-6 space-y-4">
+        {/* 2 STULPELIS: ŠIANDIENOS PROGRESAS + DIENOS FOKUSAI + ĮPROČIŲ FORMAVIMAS */}
+        <div className="space-y-5">
+          {/* Šiandienos progresas */}
+          <section className="card p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="font-serif-display text-2xl font-semibold">Švelnūs sekikliai</h3>
-                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Įjunkite tik tuos, kurie padeda rūpintis savimi.</p>
-              </div>
-              <button type="button" onClick={() => setTrackerConfigOpen((o) => !o)} className="btn-ghost !py-1.5 !px-3 text-xs">
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                {trackerConfigOpen ? 'Baigti' : 'Konfigūruoti'}
+              <h3 className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em]" style={{ color: 'var(--text-muted)' }}>
+                Šiandienos progresas · <span style={{ color: activeModeColor }}>{viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => toggleCollapse('progress')}
+                className="w-6 h-6 rounded-lg border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)]"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                title={collapsed.progress ? 'Išskleisti' : 'Sutraukti'}
+              >
+                {collapsed.progress ? <Plus className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
               </button>
             </div>
 
-            {trackerConfigOpen && (
-              <div className="p-4 rounded-2xl border space-y-3 animate-fade-in" style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border-strong)' }}>
-                <div className="flex flex-wrap gap-2">
-                  {([
-                    { key: 'water', label: 'Vanduo', icon: Droplets },
-                    { key: 'sleep', label: 'Miegas', icon: Moon },
-                    { key: 'supplements', label: 'Papildai', icon: Pill },
-                  ] as const).map(({ key, label, icon: Icon }) => {
-                    const enabled = trackerSettings[key];
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => updateTrackerSettings((prev) => ({ ...prev, [key]: !prev[key] }))}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer"
-                        style={{ backgroundColor: enabled ? 'var(--accent)' : 'var(--surface)', borderColor: enabled ? 'var(--accent)' : 'var(--border)', color: enabled ? 'var(--accent-contrast)' : 'var(--text-muted)' }}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                        {label} {enabled ? '· Įjungta' : '· Išjungta'}
-                      </button>
-                    );
-                  })}
-                </div>
-                {trackerSettings.supplements && (
-                  <div className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
-                    <div className="flex flex-wrap gap-1.5">
-                      {trackerSettings.supplementList.map((supp) => (
-                        <span key={supp} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border" style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}>
-                          {supp}
-                          <button type="button" onClick={() => updateTrackerSettings((prev) => ({ ...prev, supplementList: prev.supplementList.filter((s) => s !== supp) }))} className="cursor-pointer opacity-70 hover:opacity-100"><X className="w-3 h-3" /></button>
-                        </span>
-                      ))}
-                    </div>
-                    <form onSubmit={handleAddSupplement} className="flex gap-2">
-                      <input type="text" value={newSupplement} onChange={(e) => setNewSupplement(e.target.value)} placeholder="Pvz., Geležis, Cinkas..." className="input-field !py-1.5 text-xs" />
-                      <button type="submit" className="btn-primary !py-1.5 !px-3 text-xs shrink-0">Pridėti</button>
-                    </form>
+            {!collapsed.progress && (
+              <div className="flex flex-col items-center justify-center py-2 space-y-3">
+                <div className="relative w-32 h-32">
+                  <svg className="w-32 h-32 -rotate-90" viewBox="0 0 120 120">
+                    <circle cx="60" cy="60" r={ringR} fill="none" stroke="var(--border-strong)" strokeWidth="8" />
+                    <circle
+                      cx="60"
+                      cy="60"
+                      r={ringR}
+                      fill="none"
+                      stroke={activeModeColor}
+                      strokeWidth="8"
+                      strokeLinecap="round"
+                      strokeDasharray={ringCirc}
+                      strokeDashoffset={ringOffset}
+                      style={{
+                        transition: 'stroke-dashoffset 550ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        filter: `drop-shadow(0 0 10px ${viewMode === 'musu' ? 'var(--shared-glow)' : 'var(--accent-glow)'})`,
+                      }}
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="text-3xl font-bold tabular-nums leading-none" style={{ color: activeModeColor }}>
+                      {progressPct}%
+                    </span>
+                    <span className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                      baigta
+                    </span>
                   </div>
-                )}
+                </div>
+                <p className="text-xs sm:text-sm font-medium text-center">
+                  {progressTotalCount === 0
+                    ? 'Dar nėra pridėtų užduočių šiai dienai'
+                    : `${progressDoneCount} iš ${progressTotalCount} užduočių įvykdyta šiandien`}
+                </p>
               </div>
             )}
+          </section>
 
-            {!anyTrackerEnabled ? (
-              <div className="p-4 rounded-2xl border border-dashed text-center text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
-                Visi sekikliai išjungti. Spauskite „Konfigūruoti“, kad juos įjungtumėte.
+          {/* Dienos fokusai (maks. 3) */}
+          <section className="card p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Target className="w-4 h-4" style={{ color: 'var(--shared)' }} />
+                <h3 className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em]" style={{ color: 'var(--text-muted)' }}>
+                  Dienos fokusai
+                </h3>
               </div>
-            ) : (
-              <div className="space-y-3.5">
-                {trackerSettings.water && (
-                  <div className="card-soft p-4 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-2 text-sm font-semibold"><Droplets className="w-4 h-4" style={{ color: 'var(--shared)' }} />Vanduo</span>
-                      <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => updatePersonLog((prev) => ({ ...prev, trackers: { ...prev.trackers, waterGlasses: Math.max(0, prev.trackers.waterGlasses - 1) } }))} className="w-7 h-7 rounded-lg border flex items-center justify-center cursor-pointer" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}><Minus className="w-3.5 h-3.5" /></button>
-                        <span className="text-xs font-semibold min-w-16 text-center">{log.trackers.waterGlasses} / {trackerSettings.waterGoal} stikl.</span>
-                        <button type="button" onClick={() => updatePersonLog((prev) => ({ ...prev, trackers: { ...prev.trackers, waterGlasses: Math.min(16, prev.trackers.waterGlasses + 1) } }))} className="w-7 h-7 rounded-lg border flex items-center justify-center cursor-pointer" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}><Plus className="w-3.5 h-3.5" /></button>
-                      </div>
-                    </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                  {log.focuses.filter((f) => f.done).length}/{Math.max(3, log.focuses.length)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => toggleCollapse('focuses')}
+                  className="w-6 h-6 rounded-lg border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)]"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                >
+                  {collapsed.focuses ? <Plus className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            </div>
+
+            {!collapsed.focuses && (
+              <div className="space-y-2">
+                {log.focuses.map((focus, idx) => (
+                  <div
+                    key={focus.id}
+                    className="group flex items-center gap-2.5 py-1.5 px-2 rounded-xl hover:bg-[var(--surface-hover)] transition-colors"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePersonLog((prev) => ({
+                          ...prev,
+                          focuses: prev.focuses.map((f) => (f.id === focus.id ? { ...f, done: !f.done } : f)),
+                        }))
+                      }
+                      className="flex-1 flex items-center gap-2 text-left text-xs sm:text-sm cursor-pointer"
+                    >
+                      <span className="text-xs font-semibold tabular-nums" style={{ color: 'var(--text-subtle)' }}>
+                        {idx + 1}.
+                      </span>
+                      <span className={focus.done ? 'line-through opacity-55' : 'font-medium'}>{focus.text}</span>
+                    </button>
+                    {focus.done && <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--rest)' }} />}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePersonLog((prev) => ({
+                          ...prev,
+                          focuses: prev.focuses.filter((f) => f.id !== focus.id),
+                        }))
+                      }
+                      className="opacity-0 group-hover:opacity-75 hover:!opacity-100 p-1 cursor-pointer transition-opacity"
+                      style={{ color: 'var(--danger)' }}
+                      aria-label="Pašalinti fokusą"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                )}
-                {trackerSettings.sleep && (
-                  <div className="card-soft p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-2 text-sm font-semibold"><Moon className="w-4 h-4" style={{ color: 'var(--accent)' }} />Miegas</span>
-                      <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => updatePersonLog((prev) => ({ ...prev, trackers: { ...prev.trackers, sleepHours: Math.max(0, Number(((prev.trackers.sleepHours ?? 7.5) - 0.5).toFixed(1))) } }))} className="w-7 h-7 rounded-lg border flex items-center justify-center cursor-pointer" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}><Minus className="w-3.5 h-3.5" /></button>
-                        <span className="text-xs font-semibold min-w-14 text-center">{log.trackers.sleepHours !== null ? `${log.trackers.sleepHours} val.` : '— val.'}</span>
-                        <button type="button" onClick={() => updatePersonLog((prev) => ({ ...prev, trackers: { ...prev.trackers, sleepHours: Math.min(14, Number(((prev.trackers.sleepHours ?? 7) + 0.5).toFixed(1))) } }))} className="w-7 h-7 rounded-lg border flex items-center justify-center cursor-pointer" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}><Plus className="w-3.5 h-3.5" /></button>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {SLEEP_QUALITY_OPTIONS.map((opt) => {
-                        const active = log.trackers.sleepQuality === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => updatePersonLog((prev) => ({ ...prev, trackers: { ...prev.trackers, sleepHours: prev.trackers.sleepHours ?? 7.5, sleepQuality: active ? null : opt.id } }))}
-                            className="flex-1 py-1.5 px-2 rounded-xl border text-xs font-medium cursor-pointer"
-                            style={{ backgroundColor: active ? 'var(--accent-soft)' : 'var(--surface)', borderColor: active ? 'var(--accent)' : 'var(--border)', color: active ? 'var(--accent)' : 'var(--text-muted)' }}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-                {trackerSettings.supplements && (
-                  <div className="card-soft p-4 space-y-2.5">
-                    <span className="inline-flex items-center gap-2 text-sm font-semibold"><Pill className="w-4 h-4" style={{ color: 'var(--rest)' }} />Papildai</span>
-                    <div className="flex flex-wrap gap-2">
-                      {trackerSettings.supplementList.map((supp) => {
-                        const taken = Boolean(log.trackers.supplementsTaken[supp]);
-                        return (
-                          <button
-                            key={supp}
-                            type="button"
-                            onClick={() => updatePersonLog((prev) => ({ ...prev, trackers: { ...prev.trackers, supplementsTaken: { ...prev.trackers.supplementsTaken, [supp]: !taken } } }))}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer"
-                            style={{ backgroundColor: taken ? 'var(--rest-soft)' : 'var(--surface)', borderColor: taken ? 'var(--rest)' : 'var(--border)', color: taken ? 'var(--rest)' : 'var(--text)' }}
-                          >
-                            <span className="w-4 h-4 rounded-full border flex items-center justify-center" style={{ backgroundColor: taken ? 'var(--rest)' : 'transparent', borderColor: taken ? 'var(--rest)' : 'var(--border-strong)', color: '#0c1a16' }}>
-                              {taken && <Check className="w-2.5 h-2.5" />}
+                ))}
+
+                {log.focuses.length < 3 &&
+                  (focusFormOpen ? (
+                    <form onSubmit={handleAddFocus} className="flex gap-2 pt-1 animate-fade-in">
+                      <input
+                        type="text"
+                        value={focusInput}
+                        onChange={(e) => setFocusInput(e.target.value)}
+                        placeholder="Svarbiausias dienos žingsnis..."
+                        className="input-field !py-1.5 text-xs"
+                        autoFocus
+                      />
+                      <button type="submit" disabled={!focusInput.trim()} className="btn-primary !py-1.5 !px-3 text-xs shrink-0">
+                        Pridėti
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setFocusFormOpen(true)}
+                      className="w-full text-left px-2 py-1 text-xs cursor-pointer transition-colors hover:text-[var(--text)]"
+                      style={{ color: 'var(--text-subtle)' }}
+                    >
+                      + Pridėti dienos fokusą...
+                    </button>
+                  ))}
+              </div>
+            )}
+          </section>
+
+          {/* Įpročių formavimas */}
+          <section className="card p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4" style={{ color: 'var(--rest)' }} />
+                <h3 className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em]" style={{ color: 'var(--text-muted)' }}>
+                  Įpročių formavimas
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleCollapse('habits')}
+                className="w-6 h-6 rounded-lg border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)]"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+              >
+                {collapsed.habits ? <Plus className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+
+            {!collapsed.habits && (
+              <div className="space-y-2">
+                {visibleHabits.map((habit) => {
+                  const targetL = habit.waterTargetL ?? 2;
+                  const done = habit.isWater ? waterLiters >= targetL : Boolean(habitsDoneMap[habit.id]);
+                  const isShared = habit.scope === 'bendras';
+                  return (
+                    <div
+                      key={habit.id}
+                      className="group flex items-center justify-between gap-2 py-1.5 px-2 rounded-xl hover:bg-[var(--surface-hover)] transition-colors"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => (habit.isWater ? handleStepWater(targetL) : handleToggleHabit(habit.id))}
+                        className="flex-1 flex items-center gap-2.5 text-left cursor-pointer min-w-0"
+                      >
+                        <span
+                          className="w-4.5 h-4.5 rounded-md border flex items-center justify-center shrink-0 transition-colors"
+                          style={{
+                            backgroundColor: done ? 'var(--rest)' : 'transparent',
+                            borderColor: done ? 'var(--rest)' : 'var(--border-strong)',
+                            color: '#081812',
+                          }}
+                        >
+                          {done && <Check className="w-3 h-3" />}
+                        </span>
+                        <span className="text-xs sm:text-[13px] truncate">
+                          {habit.title}
+                          {habit.isWater && (
+                            <span className="ml-1.5 font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>
+                              · {waterLiters}L
                             </span>
-                            {supp}
+                          )}
+                        </span>
+                      </button>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isShared && (
+                          <span
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: 'var(--shared)' }}
+                            title={scopeLabels.bendras}
+                          />
+                        )}
+                        {habit.isWater ? (
+                          <button
+                            type="button"
+                            onClick={() => handleStepWater(targetL)}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] font-medium cursor-pointer hover:bg-[var(--surface-soft)]"
+                            style={{ color: '#60a5fa' }}
+                            title="Pridėti +0.25L"
+                          >
+                            <Droplets className="w-3.5 h-3.5" />
+                            +0.25
                           </button>
-                        );
-                      })}
+                        ) : habit.streakDays ? (
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold tabular-nums" style={{ color: '#f59e0b' }}>
+                            <Flame className="w-3 h-3" />
+                            {habit.streakDays} d.
+                          </span>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateData((prev) => ({
+                              ...prev,
+                              habits: (prev.habits ?? []).filter((h) => h.id !== habit.id),
+                            }))
+                          }
+                          className="opacity-0 group-hover:opacity-70 hover:!opacity-100 p-0.5 cursor-pointer transition-opacity"
+                          style={{ color: 'var(--danger)' }}
+                          aria-label="Pašalinti įprotį"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
+                  );
+                })}
+
+                {habitFormOpen ? (
+                  <form onSubmit={handleAddHabit} className="space-y-2 pt-1 animate-fade-in">
+                    <input
+                      type="text"
+                      value={habitInput}
+                      onChange={(e) => setHabitInput(e.target.value)}
+                      placeholder="Naujas įprotis (pvz., 15 min. tempimo)..."
+                      className="input-field !py-1.5 text-xs"
+                      autoFocus
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <ScopeSelector value={habitScope} onChange={setHabitScope} compact />
+                      <div className="flex gap-1.5">
+                        <button type="button" onClick={() => setHabitFormOpen(false)} className="btn-ghost !py-1 !px-2 text-xs">
+                          Atšaukti
+                        </button>
+                        <button type="submit" disabled={!habitInput.trim()} className="btn-primary !py-1 !px-3 text-xs">
+                          Pridėti
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex items-center justify-between pt-1 px-2 text-xs" style={{ color: 'var(--text-subtle)' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHabitScope(viewMode === 'musu' ? 'bendras' : 'as');
+                        setHabitFormOpen(true);
+                      }}
+                      className="cursor-pointer hover:text-[var(--text)] transition-colors"
+                    >
+                      + Pridėti įprotį...
+                    </button>
+                    <span className="tabular-nums">
+                      (Įpročiai: {habitsCompletedCount} iš {visibleHabits.length})
+                    </span>
                   </div>
                 )}
               </div>
             )}
           </section>
         </div>
+
+        {/* 3 STULPELIS: MŪSŲ VIZIJŲ LENTA + DIENOS CITATA & MINTIS + VAKARINĖ DIENOS APŽVALGA */}
+        <div className="space-y-5">
+          {/* Mūsų vizijų lenta */}
+          <section className="card p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.14em] truncate" style={{ color: 'var(--text-muted)' }}>
+                {viewMode === 'musu' ? `${scopeLabels.bendras} vizijų lenta` : 'Mano vizijų lenta'}{' '}
+                <span className="font-normal normal-case tracking-normal" style={{ color: 'var(--text-subtle)' }}>
+                  ({getSeasonLabel(selectedMonth)})
+                </span>
+              </h3>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setVisionFormOpen((o) => !o)}
+                  className="w-6 h-6 rounded-lg border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)]"
+                  style={{ borderColor: 'var(--border)', color: 'var(--accent)' }}
+                  title="Pridėti vizijos nuotrauką"
+                >
+                  <ImagePlus className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleCollapse('vision')}
+                  className="w-6 h-6 rounded-lg border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)]"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                >
+                  {collapsed.vision ? <Plus className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            </div>
+
+            {!collapsed.vision && (
+              <>
+                {visionFormOpen && (
+                  <form onSubmit={handleAddVisionPhoto} className="space-y-2 p-2.5 rounded-xl border animate-fade-in" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-strong)' }}>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        try {
+                          const dataUrl = await compressVisionImage(f);
+                          setVisionUrl(dataUrl);
+                          if (!visionCaption.trim()) setVisionCaption(f.name.replace(/\.[^.]+$/, ''));
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                      className="input-field !py-1 text-[11px]"
+                    />
+                    <input
+                      type="text"
+                      value={visionCaption}
+                      onChange={(e) => setVisionCaption(e.target.value)}
+                      placeholder="Trumpas pavadinimas (pvz., Kelionė į kalnus)"
+                      className="input-field !py-1.5 text-xs"
+                    />
+                    <div className="flex justify-end gap-1.5">
+                      <button type="button" onClick={() => setVisionFormOpen(false)} className="btn-ghost !py-1 !px-2 text-xs">
+                        Atšaukti
+                      </button>
+                      <button type="submit" disabled={!visionUrl} className="btn-primary !py-1 !px-3 text-xs">
+                        Įkelti
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {visionPhotos.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setVisionFormOpen(true)}
+                    className="w-full py-6 rounded-xl border border-dashed text-xs text-center cursor-pointer hover:bg-[var(--surface-hover)] transition-colors"
+                    style={{ borderColor: 'var(--border-strong)', color: 'var(--text-muted)' }}
+                  >
+                    + Įkelkite pirmą vizijos nuotrauką
+                  </button>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2">
+                    {visionPhotos.map((photo) => (
+                      <button
+                        key={photo.id}
+                        type="button"
+                        onClick={() => setVisionLightbox(photo)}
+                        className="group relative rounded-xl overflow-hidden border bg-white/95 text-[#141414] p-1 pb-1.5 text-center cursor-pointer transition-transform duration-200 hover:-translate-y-0.5 shadow-md"
+                        style={{ borderColor: photo.scope === 'bendras' ? 'var(--shared)' : 'var(--accent)' }}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full absolute top-1.5 left-1/2 -translate-x-1/2 z-10 shadow"
+                          style={{ backgroundColor: photo.scope === 'bendras' ? 'var(--shared)' : 'var(--accent)' }}
+                        />
+                        <img
+                          src={photo.imageUrl}
+                          alt={photo.caption}
+                          className="w-full aspect-square object-cover rounded-lg block"
+                        />
+                        <p className="text-[10px] font-semibold leading-tight mt-1 line-clamp-2 px-0.5">{photo.caption}</p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+
+          {/* Dienos citata ir mintis */}
+          <section className="card p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Quote className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                <h3 className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--text-muted)' }}>
+                  Dienos citata ir mintis
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleCollapse('quote')}
+                className="w-6 h-6 rounded-lg border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)]"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+              >
+                {collapsed.quote ? <Plus className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+
+            {!collapsed.quote && (
+              <div className="space-y-3">
+                {/* Greitas Aš / Mūsų konteksto rodiklis citatoms */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onChangeViewMode('as')}
+                      className="px-2 py-0.5 rounded-md border text-[10.5px] font-semibold cursor-pointer"
+                      style={{
+                        backgroundColor: viewMode === 'as' ? 'var(--accent-soft)' : 'transparent',
+                        borderColor: viewMode === 'as' ? 'var(--accent)' : 'var(--border)',
+                        color: viewMode === 'as' ? 'var(--accent)' : 'var(--text-subtle)',
+                      }}
+                    >
+                      {scopeLabels.as}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeViewMode('musu')}
+                      className="px-2 py-0.5 rounded-md border text-[10.5px] font-semibold cursor-pointer"
+                      style={{
+                        backgroundColor: viewMode === 'musu' ? 'var(--shared-soft)' : 'transparent',
+                        borderColor: viewMode === 'musu' ? 'var(--shared)' : 'var(--border)',
+                        color: viewMode === 'musu' ? 'var(--shared)' : 'var(--text-subtle)',
+                      }}
+                    >
+                      {scopeLabels.bendras}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setQuoteFormOpen((o) => !o)}
+                    className="text-[11px] font-medium cursor-pointer hover:underline"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    + Savo mintis
+                  </button>
+                </div>
+
+                {quoteFormOpen && (
+                  <form onSubmit={handleAddCustomQuote} className="space-y-2 p-2.5 rounded-xl border animate-fade-in" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-strong)' }}>
+                    <textarea
+                      rows={2}
+                      value={quoteDraft}
+                      onChange={(e) => setQuoteDraft(e.target.value)}
+                      placeholder="Įrašykite savo citatą arba mintį..."
+                      className="input-field !py-1.5 text-xs resize-none"
+                      autoFocus
+                    />
+                    <input
+                      type="text"
+                      value={quoteAuthorDraft}
+                      onChange={(e) => setQuoteAuthorDraft(e.target.value)}
+                      placeholder="Autorius arba šaltinis (nebūtina)"
+                      className="input-field !py-1 text-xs"
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <ScopeSelector value={quoteScope} onChange={setQuoteScope} compact />
+                      <button type="submit" disabled={!quoteDraft.trim()} className="btn-primary !py-1 !px-2.5 text-xs">
+                        Išsaugoti
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <blockquote className="space-y-1.5">
+                  <p className="font-serif-display text-lg leading-snug italic">„{activeQuote.text}“</p>
+                  <footer className="text-[11px]" style={{ color: 'var(--text-subtle)' }}>
+                    — {activeQuote.author}
+                  </footer>
+                </blockquote>
+
+                <div className="pt-2 border-t space-y-2" style={{ borderColor: 'var(--border)' }}>
+                  <label className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    <Pencil className="w-3 h-3 shrink-0" style={{ color: 'var(--accent)' }} />
+                    <input
+                      type="text"
+                      value={log.dailyInsight ?? ''}
+                      onChange={(e) => updatePersonLog((prev) => ({ ...prev, dailyInsight: e.target.value }))}
+                      placeholder="Šiandienos įžvalga: pvz., judėti ramiai..."
+                      className="w-full bg-transparent outline-none text-xs"
+                      style={{ color: 'var(--text)' }}
+                    />
+                  </label>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setQuoteIdx((i) => (i + 1) % quotePool.length)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer transition-colors hover:text-[var(--accent)]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      Kita citata
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Vakarinė dienos apžvalga */}
+          <section className="card p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Moon className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                <h3 className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--text-muted)' }}>
+                  Vakarinė dienos apžvalga
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleCollapse('evening')}
+                className="w-6 h-6 rounded-lg border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)]"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+              >
+                {collapsed.evening ? <Plus className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+
+            {!collapsed.evening && (
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Kaip praėjo diena?
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {PACE_OPTIONS.map((opt) => {
+                      const active = log.eveningPace === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updatePersonLog((prev) => ({ ...prev, eveningPace: opt.id }))}
+                          className="py-1.5 px-2 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors"
+                          style={{
+                            backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-elevated)',
+                            borderColor: active ? 'var(--accent)' : 'var(--border)',
+                            color: active ? 'var(--accent)' : 'var(--text-muted)',
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    <Pencil className="w-3 h-3" style={{ color: 'var(--accent)' }} />
+                    Kas šiandien pavyko geriausiai?
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={log.eveningBestWin ?? ''}
+                    onChange={(e) => updatePersonLog((prev) => ({ ...prev, eveningBestWin: e.target.value }))}
+                    placeholder="Trumpai užfiksuokite dienos pergalę..."
+                    className="input-field !py-2 text-xs resize-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    Neįvykdytos užduotys: <strong style={{ color: 'var(--text)' }}>{undoneTasksCount}</strong>
+                  </span>
+                  {undoneTasksCount > 0 && selectedDate < '2027-12-31' && (
+                    <button
+                      type="button"
+                      onClick={handleMoveUndoneToTomorrow}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer hover:underline"
+                      style={{ color: 'var(--accent)' }}
+                    >
+                      Perkelti į rytojų
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => updatePersonLog((prev) => ({ ...prev, eveningCompleted: !prev.eveningCompleted }))}
+                  className="w-full py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                  style={{
+                    backgroundColor: log.eveningCompleted ? 'var(--rest-soft)' : 'var(--surface-soft)',
+                    borderColor: log.eveningCompleted ? 'var(--rest)' : 'var(--border-strong)',
+                    color: log.eveningCompleted ? 'var(--rest)' : 'var(--text)',
+                  }}
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  {log.eveningCompleted ? 'Dienos apžvalga užbaigta' : 'Užbaigti dienos apžvalgą'}
+                </button>
+              </div>
+            )}
+          </section>
+        </div>
       </div>
+
+      {/* Vizijos nuotraukos peržiūra */}
+      {visionLightbox &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 animate-fade-in"
+            style={{ backgroundColor: 'rgba(4, 5, 8, 0.88)', backdropFilter: 'blur(8px)' }}
+            onClick={() => setVisionLightbox(null)}
+          >
+            <div className="card max-w-xl w-full overflow-hidden" onClick={(e) => e.stopPropagation()}>
+              <img src={visionLightbox.imageUrl} alt={visionLightbox.caption} className="w-full max-h-[68dvh] object-contain bg-black/50" />
+              <div className="p-4 flex items-center justify-between gap-3">
+                <p className="font-semibold text-sm">{visionLightbox.caption}</p>
+                <button type="button" onClick={() => setVisionLightbox(null)} className="btn-ghost !p-2">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Plaukiojanti „Atšaukti (Undo)“ juosta apačioje */}
+      {undoToast &&
+        createPortal(
+          <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[110] px-4 w-full max-w-md animate-fade-in">
+            <div
+              className="rounded-2xl border overflow-hidden shadow-2xl"
+              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)' }}
+            >
+              <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                <span className="flex items-center gap-2 truncate">
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span className="truncate">{undoToast.message}</span>
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      undoToast.restore();
+                      if (undoIntervalRef.current) window.clearInterval(undoIntervalRef.current);
+                      setUndoToast(null);
+                    }}
+                    className="px-2.5 py-1 rounded-lg border font-semibold cursor-pointer hover:brightness-110"
+                    style={{
+                      backgroundColor: 'var(--accent-soft)',
+                      borderColor: 'var(--accent)',
+                      color: 'var(--accent)',
+                    }}
+                  >
+                    Atšaukti (Undo)
+                  </button>
+                  <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-subtle)' }}>
+                    {undoToast.remainingSec}s
+                  </span>
+                </div>
+              </div>
+              <div className="h-0.5 w-full" style={{ backgroundColor: 'var(--border)' }}>
+                <div
+                  className="h-full transition-all duration-1000 linear"
+                  style={{ width: `${(undoToast.remainingSec / 4) * 100}%`, backgroundColor: 'var(--accent)' }}
+                />
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
