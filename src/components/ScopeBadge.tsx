@@ -26,7 +26,7 @@ export function ScopeBadge({ scope }: { scope: VisibilityScope }) {
   const isShared = scope === 'bendras';
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap"
+      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium leading-snug whitespace-nowrap"
       style={{
         backgroundColor: isShared ? 'var(--shared-soft)' : 'var(--accent-soft)',
         color: isShared ? 'var(--shared)' : 'var(--accent)',

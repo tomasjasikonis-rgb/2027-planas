@@ -127,8 +127,8 @@ export function Layout({
                   style={{ backgroundColor: 'var(--accent)', boxShadow: '0 0 8px var(--accent)' }}
                 />
               </h1>
-              <p className="text-[11px] tracking-[0.22em] uppercase mt-1" style={{ color: 'var(--text-subtle)' }}>
-                2027 · Ramus ritmas
+              <p className="text-[11px] tracking-[0.2em] uppercase mt-1 leading-normal" style={{ color: 'var(--text-subtle)' }}>
+                2027 · NAUJA PRADŽIA
               </p>
             </button>
           </div>
@@ -205,7 +205,7 @@ export function Layout({
                     <Icon className="w-[18px] h-[18px] shrink-0" />
                   </span>
                   <span
-                    className={`whitespace-nowrap overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    className={`whitespace-nowrap overflow-hidden py-0.5 leading-snug transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                       sidebarCollapsed ? 'max-w-0 opacity-0 pr-0' : 'max-w-[196px] opacity-100 pr-3'
                     }`}
                   >
