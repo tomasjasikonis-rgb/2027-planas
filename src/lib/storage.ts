@@ -1,4 +1,4 @@
-import { AppData, PersonRole, SyncConfig, ThemeId, VisibilityScope } from '../types';
+import { AppData, ColorMode, PersonRole, SyncConfig, ThemeId, VisibilityScope } from '../types';
 import { createDemoAppData, createEmptyAppData, DEFAULT_CUSTOM_QUOTES, DEFAULT_HABITS } from './demoData';
 
 export const DEFAULT_SCOPE_LABELS: Record<VisibilityScope, string> = {
@@ -7,66 +7,185 @@ export const DEFAULT_SCOPE_LABELS: Record<VisibilityScope, string> = {
 };
 
 const DATA_KEY = 'aiskumo_metai_2027_data_v1';
-const THEME_KEY = 'aiskumo_metai_2027_theme_v1';
+const THEME_KEY = 'aiskumo_metai_2027_theme_v2';
+const LEGACY_THEME_KEY = 'aiskumo_metai_2027_theme_v1';
+const MODE_KEY = 'aiskumo_metai_2027_mode_v1';
 const SYNC_KEY = 'aiskumo_metai_2027_sync_v1';
 
-export const THEMES: {
+export interface ThemeMeta {
   id: ThemeId;
   name: string;
   description: string;
-  themeColor: string;
-  swatches: [string, string, string];
-}[] = [
+  darkThemeColor: string;
+  lightThemeColor: string;
+  darkPreview: string;
+  lightPreview: string;
+  darkSwatches: [string, string, string];
+  lightSwatches: [string, string, string];
+}
+
+export const THEMES: ThemeMeta[] = [
   {
-    id: 'gili-naktis',
-    name: 'Gili naktis',
-    description: 'Tamsi naktinė mėlyna ir šiltas auksas',
-    themeColor: '#131d2c',
-    swatches: ['#131d2c', '#1b2534', '#dfc664'],
+    id: 'naktinis-auksas',
+    name: 'Karališkas auksas',
+    description: 'Naktinė mėlyna · šiltas auksas',
+    darkThemeColor: '#101927',
+    lightThemeColor: '#f6f2e9',
+    darkPreview: 'linear-gradient(135deg, #101927 0%, #1d2d45 60%, #312c2a 100%)',
+    lightPreview: 'linear-gradient(135deg, #f5eedf 0%, #fdfbf5 55%, #f2e5d4 100%)',
+    darkSwatches: ['#101927', '#e1c866', '#df7b96'],
+    lightSwatches: ['#f6f2e9', '#a6781e', '#b53d60'],
   },
   {
-    id: 'tamsiai-rausva',
-    name: 'Tamsiai rausva',
-    description: 'Slyvų aksomas ir rožinis auksas',
-    themeColor: '#10090e',
-    swatches: ['#10090e', '#241720', '#ebaaae'],
+    id: 'arkties-stiklas',
+    name: 'Arkties stiklas',
+    description: 'Šviesiai mėlyna · ledo safyras',
+    darkThemeColor: '#071225',
+    lightThemeColor: '#e7f2ff',
+    darkPreview: 'linear-gradient(135deg, #071225 0%, #122c57 55%, #23204d 100%)',
+    lightPreview: 'linear-gradient(135deg, #d6ebff 0%, #eef6ff 55%, #e3e6ff 100%)',
+    darkSwatches: ['#071225', '#38bdf8', '#f472b6'],
+    lightSwatches: ['#e7f2ff', '#0284c7', '#c6396b'],
   },
   {
-    id: 'sviesi-minimal',
-    name: 'Šviesi minimal',
-    description: 'Švarus popierius ir subtilus žalvaris',
-    themeColor: '#f6f4ef',
-    swatches: ['#f6f4ef', '#ffffff', '#9a7122'],
+    id: 'siaures-pasvaiste',
+    name: 'Šiaurės pašvaistė',
+    description: 'Aurora mėta · violetinis šydas',
+    darkThemeColor: '#08151d',
+    lightThemeColor: '#eaf9f6',
+    darkPreview: 'linear-gradient(135deg, #072226 0%, #133b42 52%, #2f1b4d 100%)',
+    lightPreview: 'linear-gradient(135deg, #d1faf2 0%, #eefcf9 52%, #efe4ff 100%)',
+    darkSwatches: ['#08151d', '#2dd4bf', '#f472b6'],
+    lightSwatches: ['#eaf9f6', '#0d9488', '#c83d76'],
   },
   {
-    id: 'pasteline',
-    name: 'Pastelinė',
-    description: 'Levandų rūkas, šalavijas ir persikas',
-    themeColor: '#f3eff7',
-    swatches: ['#f3eff7', '#ffffff', '#74529e'],
+    id: 'saulelydzio-gintaras',
+    name: 'Saulėlydžio gintaras',
+    description: 'Šiltas gintaras · degintas varis',
+    darkThemeColor: '#1a110e',
+    lightThemeColor: '#fff5ec',
+    darkPreview: 'linear-gradient(135deg, #1d120e 0%, #442318 55%, #3d1826 100%)',
+    lightPreview: 'linear-gradient(135deg, #ffe5cc 0%, #fff6ee 55%, #ffe2ed 100%)',
+    darkSwatches: ['#1a110e', '#fb923c', '#f4729b'],
+    lightSwatches: ['#fff5ec', '#d95d16', '#be185d'],
+  },
+  {
+    id: 'karaliska-alyva',
+    name: 'Karališka alyva',
+    description: 'Kosminė violetinė · levanda',
+    darkThemeColor: '#110c21',
+    lightThemeColor: '#f3effe',
+    darkPreview: 'linear-gradient(135deg, #110c21 0%, #2a1d54 55%, #3f1b4d 100%)',
+    lightPreview: 'linear-gradient(135deg, #e7dcff 0%, #f5f1ff 55%, #fce5f3 100%)',
+    darkSwatches: ['#110c21', '#a78bfa', '#f472b6'],
+    lightSwatches: ['#f3effe', '#7c3aed', '#c93b78'],
+  },
+  {
+    id: 'smaragdo-ramybe',
+    name: 'Smaragdo ramybė',
+    description: 'Botaninis miškas · smaragdas',
+    darkThemeColor: '#081613',
+    lightThemeColor: '#eef7f2',
+    darkPreview: 'linear-gradient(135deg, #081613 0%, #123c31 55%, #243326 100%)',
+    lightPreview: 'linear-gradient(135deg, #d7f5e6 0%, #f0faf4 55%, #f5efd9 100%)',
+    darkSwatches: ['#081613', '#34d399', '#ee7d97'],
+    lightSwatches: ['#eef7f2', '#059669', '#c14467'],
+  },
+  {
+    id: 'rozinis-kvarcas',
+    name: 'Rožinis kvarcas',
+    description: 'Sakura · aksominis rožinis auksas',
+    darkThemeColor: '#170d16',
+    lightThemeColor: '#fdf1f5',
+    darkPreview: 'linear-gradient(135deg, #170d16 0%, #3d1c38 55%, #3d242a 100%)',
+    lightPreview: 'linear-gradient(135deg, #fddbe7 0%, #fef4f7 55%, #fbf0da 100%)',
+    darkSwatches: ['#170d16', '#f3b5c8', '#f0c97a'],
+    lightSwatches: ['#fdf1f5', '#be2b67', '#b07a1c'],
+  },
+  {
+    id: 'vandenyno-gelme',
+    name: 'Vandenyno gelmė',
+    description: 'Gilus turkis · akvamarino banga',
+    darkThemeColor: '#061820',
+    lightThemeColor: '#e6f8fb',
+    darkPreview: 'linear-gradient(135deg, #061820 0%, #0d4254 55%, #163052 100%)',
+    lightPreview: 'linear-gradient(135deg, #ccf3fa 0%, #edfbfc 55%, #ffe6eb 100%)',
+    darkSwatches: ['#061820', '#22d3ee', '#fb7185'],
+    lightSwatches: ['#e6f8fb', '#0891b2', '#e11d48'],
+  },
+  {
+    id: 'grafito-monochromas',
+    name: 'Grafito minimalas',
+    description: 'Šveicariškas titanas · platina',
+    darkThemeColor: '#0e1014',
+    lightThemeColor: '#f1f3f6',
+    darkPreview: 'linear-gradient(135deg, #0e1014 0%, #242935 58%, #343947 100%)',
+    lightPreview: 'linear-gradient(135deg, #e2e7ee 0%, #f5f7fa 58%, #e9edf3 100%)',
+    darkSwatches: ['#0e1014', '#e2e8f0', '#f07694'],
+    lightSwatches: ['#f1f3f6', '#1f2937', '#be123c'],
+  },
+  {
+    id: 'vulkaninis-koralas',
+    name: 'Vulkaninis koralas',
+    description: 'Šiltas bazaltas · modernus koralas',
+    darkThemeColor: '#171112',
+    lightThemeColor: '#fdf2f0',
+    darkPreview: 'linear-gradient(135deg, #171112 0%, #442222 55%, #341e3a 100%)',
+    lightPreview: 'linear-gradient(135deg, #ffdfd9 0%, #fef4f2 55%, #f2e4ff 100%)',
+    darkSwatches: ['#171112', '#f47264', '#c084fc'],
+    lightSwatches: ['#fdf2f0', '#d4473a', '#7e22ce'],
   },
 ];
 
+function mapLegacyTheme(raw: string | null): ThemeId | null {
+  if (!raw) return null;
+  if (THEMES.some((t) => t.id === raw)) return raw as ThemeId;
+  if (raw === 'gili-naktis' || raw === 'sviesi-minimal') return 'naktinis-auksas';
+  if (raw === 'arkties-melyna' || raw === 'dangaus-stiklas' || raw === 'siaures-ledas') return 'arkties-stiklas';
+  if (raw === 'smaragdo-miskas') return 'smaragdo-ramybe';
+  if (raw === 'tamsiai-rausva') return 'rozinis-kvarcas';
+  if (raw === 'pasteline') return 'karaliska-alyva';
+  return null;
+}
+
 export function loadTheme(): ThemeId {
   try {
-    const raw = localStorage.getItem(THEME_KEY) as ThemeId | null;
-    if (raw && THEMES.some((t) => t.id === raw)) return raw;
+    const mapped = mapLegacyTheme(localStorage.getItem(THEME_KEY) ?? localStorage.getItem(LEGACY_THEME_KEY));
+    if (mapped) return mapped;
   } catch {
     // ignore
   }
-  return 'gili-naktis';
+  return 'naktinis-auksas';
 }
 
-export function saveTheme(theme: ThemeId): void {
+export function loadColorMode(): ColorMode {
+  try {
+    const raw = localStorage.getItem(MODE_KEY);
+    if (raw === 'light' || raw === 'dark') return raw;
+    const legacy = localStorage.getItem(LEGACY_THEME_KEY);
+    if (legacy === 'sviesi-minimal' || legacy === 'pasteline' || legacy === 'dangaus-stiklas' || legacy === 'siaures-ledas') {
+      return 'light';
+    }
+  } catch {
+    // ignore
+  }
+  return 'dark';
+}
+
+export function applyThemeAndMode(theme: ThemeId, mode: ColorMode): void {
   try {
     localStorage.setItem(THEME_KEY, theme);
+    localStorage.setItem(MODE_KEY, mode);
   } catch {
     // ignore
   }
   document.documentElement.setAttribute('data-theme', theme);
+  document.documentElement.setAttribute('data-mode', mode);
   const meta = document.querySelector('meta[name="theme-color"]');
   const found = THEMES.find((t) => t.id === theme);
-  if (meta && found) meta.setAttribute('content', found.themeColor);
+  if (meta && found) {
+    meta.setAttribute('content', mode === 'dark' ? found.darkThemeColor : found.lightThemeColor);
+  }
 }
 
 export function loadSyncConfig(): SyncConfig {

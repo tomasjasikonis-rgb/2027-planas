@@ -1,8 +1,16 @@
+export type ColorMode = 'dark' | 'light';
+
 export type ThemeId =
-  | 'gili-naktis'
-  | 'tamsiai-rausva'
-  | 'sviesi-minimal'
-  | 'pasteline';
+  | 'naktinis-auksas'
+  | 'arkties-stiklas'
+  | 'siaures-pasvaiste'
+  | 'saulelydzio-gintaras'
+  | 'karaliska-alyva'
+  | 'smaragdo-ramybe'
+  | 'rozinis-kvarcas'
+  | 'vandenyno-gelme'
+  | 'grafito-monochromas'
+  | 'vulkaninis-koralas';
 
 export type PersonRole = 'as' | 'partneris';
 export type VisibilityScope = 'as' | 'bendras';

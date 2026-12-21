@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppData, PersonRole, SyncConfig, SyncStatus, ThemeId } from '../types';
+import { AppData, ColorMode, PersonRole, SyncConfig, SyncStatus, ThemeId } from '../types';
 import { createDemoAppData, createEmptyAppData } from '../lib/demoData';
 import {
   isFirebaseConfigured,
@@ -9,17 +9,19 @@ import {
   subscribeToRoom,
 } from '../lib/firebase';
 import {
+  applyThemeAndMode,
   loadAppData,
+  loadColorMode,
   loadSyncConfig,
   loadTheme,
   saveAppData,
   saveSyncConfig,
-  saveTheme,
 } from '../lib/storage';
 
 export function useAppState() {
   const [data, setData] = useState<AppData>(() => loadAppData());
   const [theme, setThemeState] = useState<ThemeId>(() => loadTheme());
+  const [colorMode, setColorModeState] = useState<ColorMode>(() => loadColorMode());
   const [syncConfig, setSyncConfigState] = useState<SyncConfig>(() => loadSyncConfig());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
     isFirebaseConfigured() && isValidRoomCode(normalizeRoomCode(loadSyncConfig().roomCode))
@@ -37,10 +39,11 @@ export function useAppState() {
   latestDataRef.current = data;
 
   useEffect(() => {
-    saveTheme(theme);
-  }, [theme]);
+    applyThemeAndMode(theme, colorMode);
+  }, [theme, colorMode]);
 
   const setTheme = useCallback((next: ThemeId) => setThemeState(next), []);
+  const setColorMode = useCallback((next: ColorMode) => setColorModeState(next), []);
 
   const setRole = useCallback((role: PersonRole) => {
     setSyncConfigState((prev) => {
@@ -170,6 +173,8 @@ export function useAppState() {
     updateData,
     theme,
     setTheme,
+    colorMode,
+    setColorMode,
     role: syncConfig.role,
     setRole,
     roomCode: syncConfig.roomCode,

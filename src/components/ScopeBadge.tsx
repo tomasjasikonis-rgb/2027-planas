@@ -61,7 +61,7 @@ export function ScopeSelector({
       <button
         type="button"
         onClick={() => onChange('as')}
-        className={`inline-flex items-center gap-1.5 rounded-[0.65rem] font-semibold transition-colors cursor-pointer ${
+        className={`inline-flex items-center gap-1.5 rounded-[0.65rem] font-semibold transition-[background-color] duration-150 cursor-pointer ${
           compact ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-xs sm:text-sm'
         }`}
         style={{
@@ -75,7 +75,7 @@ export function ScopeSelector({
       <button
         type="button"
         onClick={() => onChange('bendras')}
-        className={`inline-flex items-center gap-1.5 rounded-[0.65rem] font-semibold transition-colors cursor-pointer ${
+        className={`inline-flex items-center gap-1.5 rounded-[0.65rem] font-semibold transition-[background-color] duration-150 cursor-pointer ${
           compact ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-xs sm:text-sm'
         }`}
         style={{
@@ -112,7 +112,7 @@ export function ScopeFilterTabs({
         role="tab"
         aria-selected={value === 'as'}
         onClick={() => onChange('as')}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-[background-color,box-shadow] duration-150 cursor-pointer"
         style={{
           backgroundColor: value === 'as' ? 'var(--accent)' : 'transparent',
           color: value === 'as' ? 'var(--accent-contrast)' : 'var(--text-muted)',
@@ -127,7 +127,7 @@ export function ScopeFilterTabs({
         role="tab"
         aria-selected={value === 'musu'}
         onClick={() => onChange('musu')}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-[background-color,box-shadow] duration-150 cursor-pointer"
         style={{
           backgroundColor: value === 'musu' ? 'var(--shared)' : 'transparent',
           color: value === 'musu' ? 'var(--shared-contrast)' : 'var(--text-muted)',

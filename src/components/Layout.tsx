@@ -15,7 +15,7 @@ import {
   User,
   Users,
 } from 'lucide-react';
-import { AppData, NavSection, SyncStatus, ThemeId, ViewMode } from '../types';
+import { AppData, ColorMode, NavSection, SyncStatus, ViewMode } from '../types';
 import { useScopeLabels } from './ScopeBadge';
 
 const SIDEBAR_STORAGE_KEY = 'aiskumo-metai-2027:sidebar-collapsed';
@@ -39,8 +39,8 @@ interface LayoutProps {
   activeSection: NavSection;
   onSelectSection: (s: NavSection) => void;
   data: AppData;
-  theme: ThemeId;
-  onSelectTheme: (t: ThemeId) => void;
+  colorMode: ColorMode;
+  onChangeColorMode: (m: ColorMode) => void;
   viewMode: ViewMode;
   onSelectViewMode: (m: ViewMode) => void;
   syncStatus: SyncStatus;
@@ -54,8 +54,8 @@ export function Layout({
   activeSection,
   onSelectSection,
   data,
-  theme,
-  onSelectTheme,
+  colorMode,
+  onChangeColorMode,
   viewMode,
   onSelectViewMode,
   syncStatus,
@@ -84,30 +84,36 @@ export function Layout({
   const scopeLabels = useScopeLabels();
   const toggleSidebar = () => setSidebarCollapsed((c) => !c);
 
-  const isDarkTheme = theme === 'gili-naktis' || theme === 'tamsiai-rausva';
-  const toggleDayNight = () => {
-    onSelectTheme(isDarkTheme ? 'sviesi-minimal' : 'gili-naktis');
+  const isDarkTheme = colorMode === 'dark';
+  const toggleDayNight = () => onChangeColorMode(isDarkTheme ? 'light' : 'dark');
+
+  // Subtilus pelės šviesos atspindys ant interaktyvių kortelių (60fps be React perpiešimų)
+  const handleMainPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const card = (e.target as HTMLElement).closest('.card') as HTMLElement | null;
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+    card.style.setProperty('--my', `${e.clientY - rect.top}px`);
   };
 
   return (
     <div className="min-h-dvh flex flex-col lg:flex-row">
       {/* Šoninė navigacija (kompiuteriui) – sutraukiama per kalnelį, fiksuoto dydžio ikonos, apačioje Nakties/Dienos režimas + Nustatymai */}
       <aside
-        className={`hidden lg:flex lg:flex-col lg:shrink-0 lg:sticky lg:top-0 lg:h-dvh border-r px-[18px] py-6 justify-between overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`hidden lg:flex lg:flex-col lg:shrink-0 lg:sticky lg:top-0 lg:h-dvh border-r px-[14px] py-5 justify-between overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           sidebarCollapsed ? 'lg:w-[77px]' : 'lg:w-72'
         }`}
         style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)' }}
       >
-        <div className="space-y-6 overflow-y-auto overflow-x-hidden">
+        <div className="space-y-6 overflow-y-auto overflow-x-hidden px-1 py-1">
           {/* Logotipas – paspaudus kalnelį sklandžiai sutraukia arba išskleidžia meniu */}
           <div className="flex items-center h-10">
             <button
               type="button"
               onClick={toggleSidebar}
-              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border cursor-pointer transition-all duration-200 hover:scale-105"
+              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border border-[var(--border-strong)] hover:border-[var(--accent)] cursor-pointer transition-all duration-200 hover:scale-105 hover:shadow-[0_0_16px_-4px_var(--accent-glow)] active:scale-95"
               style={{
                 backgroundColor: 'var(--accent-soft)',
-                borderColor: 'var(--border-strong)',
                 color: 'var(--accent)',
               }}
               title={sidebarCollapsed ? 'Išskleisti meniu' : 'Sutraukti meniu'}
@@ -167,7 +173,7 @@ export function Layout({
                 <button
                   type="button"
                   onClick={() => onSelectViewMode('as')}
-                  className="flex items-center justify-center gap-1.5 px-2 rounded-xl text-xs font-semibold transition-all duration-200 cursor-pointer truncate"
+                  className="flex items-center justify-center gap-1.5 px-2 rounded-xl text-xs font-semibold transition-[background-color,box-shadow] duration-150 cursor-pointer truncate"
                   style={{
                     backgroundColor: viewMode === 'as' ? 'var(--accent)' : 'transparent',
                     color: viewMode === 'as' ? 'var(--accent-contrast)' : 'var(--text-muted)',
@@ -180,7 +186,7 @@ export function Layout({
                 <button
                   type="button"
                   onClick={() => onSelectViewMode('musu')}
-                  className="flex items-center justify-center gap-1.5 px-2 rounded-xl text-xs font-semibold transition-all duration-200 cursor-pointer truncate"
+                  className="flex items-center justify-center gap-1.5 px-2 rounded-xl text-xs font-semibold transition-[background-color,box-shadow] duration-150 cursor-pointer truncate"
                   style={{
                     backgroundColor: viewMode === 'musu' ? 'var(--shared)' : 'transparent',
                     color: viewMode === 'musu' ? 'var(--shared-contrast)' : 'var(--text-muted)',
@@ -235,7 +241,7 @@ export function Layout({
         </div>
 
         {/* Apatinė šoninės juostos dalis (kaip paveikslėlyje): Nakties/Dienos režimas + Nustatymai + Sinchronizacijos būsena */}
-        <div className="pt-4 border-t space-y-1.5" style={{ borderColor: 'var(--border)' }}>
+        <div className="pt-4 border-t space-y-1.5 px-1 pb-1" style={{ borderColor: 'var(--border)' }}>
           {/* Nakties / Dienos režimo jungiklis */}
           <button
             type="button"
@@ -360,7 +366,7 @@ export function Layout({
               <button
                 type="button"
                 onClick={() => onSelectViewMode('as')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-[background-color] duration-150"
                 style={{
                   backgroundColor: viewMode === 'as' ? 'var(--accent)' : 'transparent',
                   color: viewMode === 'as' ? 'var(--accent-contrast)' : 'var(--text-muted)',
@@ -372,7 +378,7 @@ export function Layout({
               <button
                 type="button"
                 onClick={() => onSelectViewMode('musu')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-[background-color] duration-150"
                 style={{
                   backgroundColor: viewMode === 'musu' ? 'var(--shared)' : 'transparent',
                   color: viewMode === 'musu' ? 'var(--shared-contrast)' : 'var(--text-muted)',
@@ -433,7 +439,7 @@ export function Layout({
                     setConfirmQuickClear(false);
                   }}
                   className="font-semibold px-2 py-0.5 rounded-full cursor-pointer"
-                  style={{ backgroundColor: 'var(--danger)', color: '#1b0909' }}
+                  style={{ backgroundColor: 'var(--danger)', color: 'var(--accent-contrast)' }}
                 >
                   Patvirtinti
                 </button>
@@ -451,6 +457,7 @@ export function Layout({
         )}
 
         <main
+          onPointerMove={handleMainPointerMove}
           className={`flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 lg:pb-12 transition-[max-width] duration-300 ${
             sidebarCollapsed ? 'max-w-[1520px]' : 'max-w-[1400px]'
           }`}

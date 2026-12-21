@@ -1,157 +1,859 @@
 @import "tailwindcss";
 
+/* ==========================================================================
+   10 UNIKALIŲ „WOW“ SPALVINIŲ TEMŲ – KIEKVIENA VEIKIA IR NAKTIES, IR DIENOS REŽIMU
+   ========================================================================== */
+
+/* 1. KARALIŠKAS AUKSAS (naktinis-auksas) */
 :root,
-[data-theme="gili-naktis"] {
-  --bg: #131d2c;
-  --bg-glow: radial-gradient(ellipse 75% 42% at 55% 0%, rgba(222, 197, 99, 0.09), transparent 64%),
-    radial-gradient(ellipse 52% 40% at 15% 82%, rgba(74, 108, 168, 0.12), transparent 65%);
-  --bg-elevated: #0f1726;
-  --surface: #1b2534;
-  --surface-soft: #222e40;
-  --surface-hover: #29374d;
+[data-theme="naktinis-auksas"][data-mode="dark"] {
+  --bg: #101927;
+  --bg-glow:
+    radial-gradient(ellipse 75% 48% at 58% -8%, rgba(226, 200, 102, 0.16), transparent 62%),
+    radial-gradient(ellipse 56% 48% at 10% 85%, rgba(68, 118, 210, 0.17), transparent 64%),
+    radial-gradient(ellipse 46% 38% at 92% 72%, rgba(223, 123, 150, 0.10), transparent 60%);
+  --bg-elevated: rgba(13, 21, 35, 0.90);
+  --surface: rgba(25, 36, 52, 0.78);
+  --surface-soft: rgba(33, 47, 68, 0.72);
+  --surface-hover: rgba(45, 63, 90, 0.85);
   --weekend-bg: rgba(140, 168, 212, 0.10);
-  --border: rgba(168, 192, 226, 0.14);
-  --border-strong: rgba(188, 210, 240, 0.25);
+  --border: rgba(174, 198, 234, 0.15);
+  --border-strong: rgba(196, 218, 248, 0.28);
+  --card-rim: rgba(255, 255, 255, 0.10);
+  --spotlight: rgba(226, 200, 102, 0.10);
   --grid-line: rgba(168, 192, 226, 0.11);
-  --text: #f3f1eb;
-  --text-muted: #a6b3c6;
-  --text-subtle: #7a899f;
-  --accent: #dfc664;
-  --accent-hover: #edd67a;
-  --accent-soft: rgba(223, 198, 100, 0.16);
-  --accent-glow: rgba(223, 198, 100, 0.38);
+  --text: #f3f2ec;
+  --text-muted: #a6b4c8;
+  --text-subtle: #7889a2;
+  --accent: #e1c866;
+  --accent-hover: #efd87d;
+  --accent-soft: rgba(225, 200, 102, 0.16);
+  --accent-glow: rgba(225, 200, 102, 0.42);
   --accent-contrast: #12151c;
   --rest: #6fcf97;
-  --rest-soft: rgba(111, 207, 151, 0.15);
-  --shared: #dc7b95;
-  --shared-soft: rgba(210, 108, 136, 0.20);
-  --shared-glow: rgba(220, 123, 149, 0.38);
+  --rest-soft: rgba(111, 207, 151, 0.16);
+  --shared: #df7b96;
+  --shared-soft: rgba(223, 123, 150, 0.20);
+  --shared-glow: rgba(223, 123, 150, 0.40);
   --shared-contrast: #1b0810;
-  --danger: #e47171;
-  --danger-soft: rgba(228, 113, 113, 0.17);
-  --shadow: 0 18px 44px rgba(5, 10, 18, 0.45);
+  --danger: #e97575;
+  --danger-soft: rgba(233, 117, 117, 0.18);
+  --shadow: 0 20px 48px -12px rgba(4, 9, 18, 0.56);
+  --shadow-hover: 0 26px 56px -14px rgba(4, 9, 18, 0.68);
   --wire-stroke: rgba(235, 240, 248, 0.46);
   --wire-stroke-dim: rgba(235, 240, 248, 0.16);
-  --wire-fill: #131c2b;
-  --slot-rytas: linear-gradient(135deg, rgba(132, 118, 68, 0.24), rgba(34, 44, 58, 0.85));
-  --slot-diena: linear-gradient(135deg, rgba(145, 130, 74, 0.22), rgba(36, 46, 60, 0.85));
-  --slot-vakaras: linear-gradient(135deg, rgba(72, 86, 146, 0.34), rgba(33, 42, 68, 0.90));
+  --wire-fill: #121b2a;
+  --slot-rytas: linear-gradient(135deg, rgba(140, 122, 66, 0.24), rgba(29, 39, 54, 0.82));
+  --slot-diena: linear-gradient(135deg, rgba(148, 132, 76, 0.20), rgba(31, 42, 58, 0.82));
+  --slot-vakaras: linear-gradient(135deg, rgba(78, 96, 162, 0.34), rgba(28, 37, 62, 0.86));
   color-scheme: dark;
 }
-
-[data-theme="tamsiai-rausva"] {
-  --bg: #10090e;
-  --bg-glow: radial-gradient(ellipse 68% 36% at 62% -4%, rgba(236, 168, 179, 0.13), transparent 62%),
-    radial-gradient(ellipse 46% 32% at 14% 18%, rgba(230, 194, 139, 0.06), transparent 60%);
-  --bg-elevated: #170e14;
-  --surface: #1c1219;
-  --surface-soft: #241720;
-  --surface-hover: #2f1e2a;
-  --weekend-bg: rgba(228, 168, 180, 0.075);
-  --border: rgba(244, 198, 206, 0.10);
-  --border-strong: rgba(244, 198, 206, 0.22);
-  --grid-line: rgba(244, 198, 206, 0.085);
-  --text: #f9f1f3;
-  --text-muted: #bba0a9;
-  --text-subtle: #826973;
-  --accent: #ebaaae;
-  --accent-hover: #f6c0c4;
-  --accent-soft: rgba(235, 170, 174, 0.14);
-  --accent-glow: rgba(235, 170, 174, 0.36);
-  --accent-contrast: #1d0a10;
-  --rest: #8ec9b7;
-  --rest-soft: rgba(142, 201, 183, 0.14);
-  --shared: #d96b88;
-  --shared-soft: rgba(217, 107, 136, 0.17);
-  --shared-glow: rgba(217, 107, 136, 0.36);
-  --shared-contrast: #1c070e;
-  --danger: #ee8f8f;
-  --danger-soft: rgba(238, 143, 143, 0.14);
-  --shadow: 0 20px 50px rgba(7, 2, 5, 0.6);
-  --wire-stroke: rgba(249, 241, 243, 0.44);
-  --wire-stroke-dim: rgba(249, 241, 243, 0.15);
-  --wire-fill: #120a10;
-  --slot-rytas: linear-gradient(135deg, rgba(164, 118, 92, 0.20), rgba(34, 22, 30, 0.88));
-  --slot-diena: linear-gradient(135deg, rgba(168, 128, 102, 0.18), rgba(36, 23, 32, 0.88));
-  --slot-vakaras: linear-gradient(135deg, rgba(92, 68, 126, 0.26), rgba(30, 20, 32, 0.90));
-  color-scheme: dark;
-}
-
-[data-theme="sviesi-minimal"] {
-  --bg: #f6f4ef;
-  --bg-glow: radial-gradient(ellipse 68% 36% at 62% -4%, rgba(164, 126, 46, 0.09), transparent 62%),
-    radial-gradient(ellipse 46% 32% at 14% 18%, rgba(56, 118, 100, 0.05), transparent 60%);
-  --bg-elevated: #fcfbf8;
-  --surface: #ffffff;
-  --surface-soft: #f1eee7;
-  --surface-hover: #e7e3d9;
-  --weekend-bg: rgba(45, 38, 28, 0.045);
-  --border: rgba(28, 24, 18, 0.10);
-  --border-strong: rgba(28, 24, 18, 0.22);
-  --grid-line: rgba(28, 24, 18, 0.09);
-  --text: #181612;
-  --text-muted: #5a544a;
-  --text-subtle: #857e72;
-  --accent: #9a7122;
-  --accent-hover: #7f5c18;
-  --accent-soft: rgba(154, 113, 34, 0.11);
-  --accent-glow: rgba(154, 113, 34, 0.28);
-  --accent-contrast: #fffdf9;
-  --rest: #2f7360;
-  --rest-soft: rgba(47, 115, 96, 0.11);
-  --shared: #b34262;
-  --shared-soft: rgba(179, 66, 98, 0.12);
-  --shared-glow: rgba(179, 66, 98, 0.28);
-  --shared-contrast: #fff8fa;
-  --danger: #b54d49;
-  --danger-soft: rgba(181, 77, 73, 0.10);
-  --shadow: 0 10px 30px rgba(34, 28, 18, 0.06);
-  --wire-stroke: rgba(24, 22, 18, 0.48);
-  --wire-stroke-dim: rgba(24, 22, 18, 0.14);
-  --wire-fill: #f9f7f2;
-  --slot-rytas: linear-gradient(135deg, rgba(212, 176, 86, 0.14), rgba(246, 243, 236, 0.95));
-  --slot-diena: linear-gradient(135deg, rgba(196, 162, 82, 0.12), rgba(245, 242, 235, 0.95));
-  --slot-vakaras: linear-gradient(135deg, rgba(112, 126, 178, 0.14), rgba(241, 242, 248, 0.95));
+[data-theme="naktinis-auksas"][data-mode="light"] {
+  --bg: #f6f2e9;
+  --bg-glow:
+    radial-gradient(ellipse 72% 46% at 64% -6%, rgba(212, 168, 62, 0.20), transparent 62%),
+    radial-gradient(ellipse 52% 44% at 10% 84%, rgba(190, 88, 120, 0.10), transparent 62%);
+  --bg-elevated: rgba(254, 252, 247, 0.88);
+  --surface: rgba(255, 255, 255, 0.82);
+  --surface-soft: rgba(244, 238, 226, 0.84);
+  --surface-hover: rgba(235, 227, 212, 0.92);
+  --weekend-bg: rgba(154, 113, 34, 0.06);
+  --border: rgba(110, 86, 42, 0.14);
+  --border-strong: rgba(110, 86, 42, 0.28);
+  --card-rim: rgba(255, 255, 255, 0.95);
+  --spotlight: rgba(180, 134, 40, 0.10);
+  --grid-line: rgba(110, 86, 42, 0.10);
+  --text: #1c1710;
+  --text-muted: #5d5243;
+  --text-subtle: #887c6a;
+  --accent: #a6781e;
+  --accent-hover: #8c6316;
+  --accent-soft: rgba(166, 120, 30, 0.13);
+  --accent-glow: rgba(166, 120, 30, 0.30);
+  --accent-contrast: #fffdf8;
+  --rest: #2b7a62;
+  --rest-soft: rgba(43, 122, 98, 0.12);
+  --shared: #b53d60;
+  --shared-soft: rgba(181, 61, 96, 0.12);
+  --shared-glow: rgba(181, 61, 96, 0.28);
+  --shared-contrast: #ffffff;
+  --danger: #c63b3b;
+  --danger-soft: rgba(198, 59, 59, 0.11);
+  --shadow: 0 14px 36px -12px rgba(84, 62, 24, 0.12);
+  --shadow-hover: 0 22px 44px -14px rgba(84, 62, 24, 0.18);
+  --wire-stroke: rgba(58, 44, 22, 0.46);
+  --wire-stroke-dim: rgba(58, 44, 22, 0.14);
+  --wire-fill: #faf6ee;
+  --slot-rytas: linear-gradient(135deg, rgba(218, 174, 72, 0.18), rgba(250, 246, 238, 0.94));
+  --slot-diena: linear-gradient(135deg, rgba(196, 158, 72, 0.14), rgba(248, 244, 236, 0.94));
+  --slot-vakaras: linear-gradient(135deg, rgba(114, 126, 182, 0.15), rgba(244, 245, 252, 0.94));
   color-scheme: light;
 }
 
-[data-theme="pasteline"] {
-  --bg: #f3eff7;
-  --bg-glow: radial-gradient(ellipse 68% 36% at 62% -4%, rgba(134, 98, 178, 0.12), transparent 62%),
-    radial-gradient(ellipse 46% 32% at 14% 18%, rgba(214, 136, 120, 0.10), transparent 60%);
-  --bg-elevated: #faf8fc;
-  --surface: #ffffff;
-  --surface-soft: #eee8f5;
-  --surface-hover: #e4dbf0;
-  --weekend-bg: rgba(94, 68, 128, 0.055);
-  --border: rgba(84, 60, 114, 0.12);
-  --border-strong: rgba(84, 60, 114, 0.25);
-  --grid-line: rgba(84, 60, 114, 0.10);
-  --text: #241c31;
-  --text-muted: #5d5170;
-  --text-subtle: #837797;
-  --accent: #74529e;
-  --accent-hover: #604088;
-  --accent-soft: rgba(116, 82, 158, 0.12);
-  --accent-glow: rgba(116, 82, 158, 0.30);
+/* 2. ARKTIES STIKLAS (arkties-stiklas) – moderni šviesiai mėlyna & safyras */
+[data-theme="arkties-stiklas"][data-mode="dark"] {
+  --bg: #071225;
+  --bg-glow:
+    radial-gradient(ellipse 78% 50% at 62% -8%, rgba(56, 189, 248, 0.24), transparent 62%),
+    radial-gradient(ellipse 60% 48% at 8% 82%, rgba(99, 102, 241, 0.22), transparent 64%),
+    radial-gradient(ellipse 46% 38% at 92% 76%, rgba(244, 114, 182, 0.13), transparent 60%);
+  --bg-elevated: rgba(9, 20, 40, 0.90);
+  --surface: rgba(16, 33, 60, 0.78);
+  --surface-soft: rgba(23, 45, 80, 0.72);
+  --surface-hover: rgba(32, 60, 104, 0.85);
+  --weekend-bg: rgba(56, 189, 248, 0.10);
+  --border: rgba(125, 211, 252, 0.18);
+  --border-strong: rgba(125, 211, 252, 0.34);
+  --card-rim: rgba(186, 230, 253, 0.14);
+  --spotlight: rgba(56, 189, 248, 0.12);
+  --grid-line: rgba(125, 211, 252, 0.12);
+  --text: #eef7ff;
+  --text-muted: #9cb9da;
+  --text-subtle: #6887ad;
+  --accent: #38bdf8;
+  --accent-hover: #7dd3fc;
+  --accent-soft: rgba(56, 189, 248, 0.18);
+  --accent-glow: rgba(56, 189, 248, 0.46);
+  --accent-contrast: #061322;
+  --rest: #34d399;
+  --rest-soft: rgba(52, 211, 153, 0.16);
+  --shared: #f472b6;
+  --shared-soft: rgba(244, 114, 182, 0.20);
+  --shared-glow: rgba(244, 114, 182, 0.42);
+  --shared-contrast: #240716;
+  --danger: #fb7185;
+  --danger-soft: rgba(251, 113, 133, 0.18);
+  --shadow: 0 20px 48px -12px rgba(2, 8, 24, 0.64);
+  --shadow-hover: 0 26px 56px -14px rgba(2, 12, 34, 0.76);
+  --wire-stroke: rgba(186, 230, 253, 0.52);
+  --wire-stroke-dim: rgba(186, 230, 253, 0.17);
+  --wire-fill: #09162b;
+  --slot-rytas: linear-gradient(135deg, rgba(56, 189, 248, 0.20), rgba(16, 35, 64, 0.84));
+  --slot-diena: linear-gradient(135deg, rgba(99, 102, 241, 0.20), rgba(17, 36, 66, 0.84));
+  --slot-vakaras: linear-gradient(135deg, rgba(168, 85, 247, 0.24), rgba(18, 29, 58, 0.88));
+  color-scheme: dark;
+}
+[data-theme="arkties-stiklas"][data-mode="light"] {
+  --bg: #e7f2ff;
+  --bg-glow:
+    radial-gradient(ellipse 78% 50% at 15% -6%, rgba(56, 189, 248, 0.28), transparent 60%),
+    radial-gradient(ellipse 66% 48% at 88% 12%, rgba(99, 102, 241, 0.18), transparent 60%),
+    radial-gradient(ellipse 56% 44% at 50% 96%, rgba(244, 114, 182, 0.12), transparent 62%);
+  --bg-elevated: rgba(255, 255, 255, 0.84);
+  --surface: rgba(255, 255, 255, 0.78);
+  --surface-soft: rgba(230, 242, 255, 0.84);
+  --surface-hover: rgba(214, 234, 255, 0.94);
+  --weekend-bg: rgba(2, 132, 199, 0.06);
+  --border: rgba(14, 100, 184, 0.15);
+  --border-strong: rgba(14, 100, 184, 0.30);
+  --card-rim: rgba(255, 255, 255, 0.94);
+  --spotlight: rgba(14, 165, 233, 0.12);
+  --grid-line: rgba(14, 100, 184, 0.11);
+  --text: #0d203a;
+  --text-muted: #425e84;
+  --text-subtle: #6c87ab;
+  --accent: #0284c7;
+  --accent-hover: #0369a1;
+  --accent-soft: rgba(2, 132, 199, 0.13);
+  --accent-glow: rgba(2, 132, 199, 0.34);
   --accent-contrast: #ffffff;
-  --rest: #3f826e;
-  --rest-soft: rgba(63, 130, 110, 0.12);
-  --shared: #c45172;
-  --shared-soft: rgba(196, 81, 114, 0.13);
-  --shared-glow: rgba(196, 81, 114, 0.28);
-  --shared-contrast: #fff8fa;
-  --danger: #ba5760;
-  --danger-soft: rgba(186, 87, 96, 0.11);
-  --shadow: 0 10px 30px rgba(68, 44, 96, 0.07);
-  --wire-stroke: rgba(54, 38, 76, 0.44);
-  --wire-stroke-dim: rgba(54, 38, 76, 0.14);
-  --wire-fill: #f6f2fa;
-  --slot-rytas: linear-gradient(135deg, rgba(196, 148, 130, 0.14), rgba(244, 239, 249, 0.95));
-  --slot-diena: linear-gradient(135deg, rgba(182, 146, 198, 0.12), rgba(243, 238, 248, 0.95));
-  --slot-vakaras: linear-gradient(135deg, rgba(116, 82, 158, 0.14), rgba(238, 232, 247, 0.95));
+  --rest: #0d9488;
+  --rest-soft: rgba(13, 148, 136, 0.13);
+  --shared: #c6396b;
+  --shared-soft: rgba(198, 57, 107, 0.12);
+  --shared-glow: rgba(198, 57, 107, 0.28);
+  --shared-contrast: #ffffff;
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.11);
+  --shadow: 0 14px 36px -12px rgba(18, 72, 152, 0.15);
+  --shadow-hover: 0 22px 44px -14px rgba(18, 72, 152, 0.23);
+  --wire-stroke: rgba(15, 45, 92, 0.44);
+  --wire-stroke-dim: rgba(15, 45, 92, 0.14);
+  --wire-fill: #eef6ff;
+  --slot-rytas: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(244, 250, 255, 0.92));
+  --slot-diena: linear-gradient(135deg, rgba(125, 211, 252, 0.18), rgba(240, 248, 255, 0.92));
+  --slot-vakaras: linear-gradient(135deg, rgba(129, 140, 248, 0.18), rgba(241, 244, 255, 0.94));
   color-scheme: light;
 }
+
+/* 3. ŠIAURĖS PAŠVAISTĖ (siaures-pasvaiste) – aurora mėta + violetinė */
+[data-theme="siaures-pasvaiste"][data-mode="dark"] {
+  --bg: #08151d;
+  --bg-glow:
+    radial-gradient(ellipse 75% 48% at 24% -6%, rgba(45, 212, 191, 0.24), transparent 60%),
+    radial-gradient(ellipse 68% 46% at 86% 12%, rgba(168, 85, 247, 0.22), transparent 62%),
+    radial-gradient(ellipse 52% 40% at 50% 94%, rgba(56, 189, 248, 0.14), transparent 62%);
+  --bg-elevated: rgba(10, 24, 33, 0.90);
+  --surface: rgba(17, 37, 48, 0.76);
+  --surface-soft: rgba(24, 50, 64, 0.72);
+  --surface-hover: rgba(33, 66, 84, 0.84);
+  --weekend-bg: rgba(45, 212, 191, 0.09);
+  --border: rgba(94, 234, 212, 0.16);
+  --border-strong: rgba(94, 234, 212, 0.32);
+  --card-rim: rgba(204, 251, 241, 0.12);
+  --spotlight: rgba(45, 212, 191, 0.12);
+  --grid-line: rgba(94, 234, 212, 0.11);
+  --text: #ecfdf8;
+  --text-muted: #9cc4c4;
+  --text-subtle: #689195;
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --accent-soft: rgba(45, 212, 191, 0.18);
+  --accent-glow: rgba(45, 212, 191, 0.45);
+  --accent-contrast: #061b18;
+  --rest: #a78bfa;
+  --rest-soft: rgba(167, 139, 250, 0.17);
+  --shared: #f472b6;
+  --shared-soft: rgba(244, 114, 182, 0.20);
+  --shared-glow: rgba(244, 114, 182, 0.42);
+  --shared-contrast: #240716;
+  --danger: #fb7185;
+  --danger-soft: rgba(251, 113, 133, 0.18);
+  --shadow: 0 20px 48px -12px rgba(2, 14, 18, 0.64);
+  --shadow-hover: 0 26px 56px -14px rgba(2, 16, 22, 0.76);
+  --wire-stroke: rgba(153, 246, 228, 0.48);
+  --wire-stroke-dim: rgba(153, 246, 228, 0.16);
+  --wire-fill: #091820;
+  --slot-rytas: linear-gradient(135deg, rgba(45, 212, 191, 0.20), rgba(16, 38, 48, 0.84));
+  --slot-diena: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(18, 38, 52, 0.84));
+  --slot-vakaras: linear-gradient(135deg, rgba(168, 85, 247, 0.26), rgba(26, 28, 56, 0.88));
+  color-scheme: dark;
+}
+[data-theme="siaures-pasvaiste"][data-mode="light"] {
+  --bg: #eaf9f6;
+  --bg-glow:
+    radial-gradient(ellipse 76% 48% at 18% -6%, rgba(45, 212, 191, 0.26), transparent 60%),
+    radial-gradient(ellipse 68% 46% at 88% 14%, rgba(168, 85, 247, 0.18), transparent 62%);
+  --bg-elevated: rgba(255, 255, 255, 0.86);
+  --surface: rgba(255, 255, 255, 0.80);
+  --surface-soft: rgba(232, 249, 246, 0.85);
+  --surface-hover: rgba(215, 244, 239, 0.94);
+  --weekend-bg: rgba(13, 148, 136, 0.06);
+  --border: rgba(15, 118, 110, 0.15);
+  --border-strong: rgba(15, 118, 110, 0.30);
+  --card-rim: rgba(255, 255, 255, 0.95);
+  --spotlight: rgba(20, 184, 166, 0.12);
+  --grid-line: rgba(15, 118, 110, 0.11);
+  --text: #0e2425;
+  --text-muted: #3e6466;
+  --text-subtle: #6b8e90;
+  --accent: #0d9488;
+  --accent-hover: #0f766e;
+  --accent-soft: rgba(13, 148, 136, 0.13);
+  --accent-glow: rgba(13, 148, 136, 0.32);
+  --accent-contrast: #ffffff;
+  --rest: #7c3aed;
+  --rest-soft: rgba(124, 58, 237, 0.12);
+  --shared: #c83d76;
+  --shared-soft: rgba(200, 61, 118, 0.12);
+  --shared-glow: rgba(200, 61, 118, 0.28);
+  --shared-contrast: #ffffff;
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.11);
+  --shadow: 0 14px 36px -12px rgba(13, 110, 102, 0.14);
+  --shadow-hover: 0 22px 44px -14px rgba(13, 110, 102, 0.21);
+  --wire-stroke: rgba(15, 68, 66, 0.45);
+  --wire-stroke-dim: rgba(15, 68, 66, 0.14);
+  --wire-fill: #eefbf8;
+  --slot-rytas: linear-gradient(135deg, rgba(45, 212, 191, 0.18), rgba(244, 253, 251, 0.94));
+  --slot-diena: linear-gradient(135deg, rgba(56, 189, 248, 0.15), rgba(243, 250, 255, 0.94));
+  --slot-vakaras: linear-gradient(135deg, rgba(168, 85, 247, 0.16), rgba(248, 244, 255, 0.95));
+  color-scheme: light;
+}
+
+/* 4. SAULĖLYDŽIO GINTARAS (saulelydzio-gintaras) – šiltas gintaras & persikas */
+[data-theme="saulelydzio-gintaras"][data-mode="dark"] {
+  --bg: #1a110e;
+  --bg-glow:
+    radial-gradient(ellipse 75% 48% at 62% -6%, rgba(251, 146, 60, 0.24), transparent 62%),
+    radial-gradient(ellipse 56% 46% at 10% 84%, rgba(244, 63, 94, 0.18), transparent 64%);
+  --bg-elevated: rgba(30, 19, 15, 0.90);
+  --surface: rgba(42, 28, 22, 0.78);
+  --surface-soft: rgba(56, 37, 29, 0.74);
+  --surface-hover: rgba(72, 48, 38, 0.86);
+  --weekend-bg: rgba(251, 146, 60, 0.09);
+  --border: rgba(253, 186, 116, 0.16);
+  --border-strong: rgba(253, 186, 116, 0.30);
+  --card-rim: rgba(255, 237, 213, 0.11);
+  --spotlight: rgba(251, 146, 60, 0.12);
+  --grid-line: rgba(253, 186, 116, 0.11);
+  --text: #fff7ed;
+  --text-muted: #d6b69f;
+  --text-subtle: #9e7c66;
+  --accent: #fb923c;
+  --accent-hover: #fdba74;
+  --accent-soft: rgba(251, 146, 60, 0.18);
+  --accent-glow: rgba(251, 146, 60, 0.44);
+  --accent-contrast: #1f0d06;
+  --rest: #4ade80;
+  --rest-soft: rgba(74, 222, 128, 0.15);
+  --shared: #f4729b;
+  --shared-soft: rgba(244, 114, 155, 0.20);
+  --shared-glow: rgba(244, 114, 155, 0.42);
+  --shared-contrast: #240712;
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.18);
+  --shadow: 0 20px 48px -12px rgba(14, 6, 3, 0.65);
+  --shadow-hover: 0 26px 56px -14px rgba(16, 6, 3, 0.78);
+  --wire-stroke: rgba(255, 224, 194, 0.48);
+  --wire-stroke-dim: rgba(255, 224, 194, 0.16);
+  --wire-fill: #1c120e;
+  --slot-rytas: linear-gradient(135deg, rgba(251, 191, 36, 0.20), rgba(45, 30, 22, 0.85));
+  --slot-diena: linear-gradient(135deg, rgba(251, 146, 60, 0.20), rgba(46, 29, 22, 0.85));
+  --slot-vakaras: linear-gradient(135deg, rgba(225, 29, 72, 0.22), rgba(40, 22, 28, 0.88));
+  color-scheme: dark;
+}
+[data-theme="saulelydzio-gintaras"][data-mode="light"] {
+  --bg: #fff5ec;
+  --bg-glow:
+    radial-gradient(ellipse 75% 48% at 20% -6%, rgba(251, 146, 60, 0.24), transparent 60%),
+    radial-gradient(ellipse 64% 46% at 88% 16%, rgba(244, 114, 182, 0.18), transparent 62%);
+  --bg-elevated: rgba(255, 253, 250, 0.88);
+  --surface: rgba(255, 255, 255, 0.82);
+  --surface-soft: rgba(255, 241, 228, 0.86);
+  --surface-hover: rgba(254, 229, 208, 0.94);
+  --weekend-bg: rgba(234, 88, 12, 0.06);
+  --border: rgba(194, 65, 12, 0.14);
+  --border-strong: rgba(194, 65, 12, 0.28);
+  --card-rim: rgba(255, 255, 255, 0.95);
+  --spotlight: rgba(234, 88, 12, 0.10);
+  --grid-line: rgba(194, 65, 12, 0.10);
+  --text: #2a140a;
+  --text-muted: #704935;
+  --text-subtle: #9c745f;
+  --accent: #d95d16;
+  --accent-hover: #bd4c0e;
+  --accent-soft: rgba(217, 93, 22, 0.13);
+  --accent-glow: rgba(217, 93, 22, 0.30);
+  --accent-contrast: #ffffff;
+  --rest: #15803d;
+  --rest-soft: rgba(21, 128, 61, 0.12);
+  --shared: #be185d;
+  --shared-soft: rgba(190, 24, 93, 0.12);
+  --shared-glow: rgba(190, 24, 93, 0.28);
+  --shared-contrast: #ffffff;
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.11);
+  --shadow: 0 14px 36px -12px rgba(154, 52, 18, 0.13);
+  --shadow-hover: 0 22px 44px -14px rgba(154, 52, 18, 0.20);
+  --wire-stroke: rgba(102, 42, 16, 0.45);
+  --wire-stroke-dim: rgba(102, 42, 16, 0.14);
+  --wire-fill: #fff8f2;
+  --slot-rytas: linear-gradient(135deg, rgba(251, 191, 36, 0.18), rgba(255, 249, 240, 0.95));
+  --slot-diena: linear-gradient(135deg, rgba(251, 146, 60, 0.16), rgba(255, 247, 241, 0.95));
+  --slot-vakaras: linear-gradient(135deg, rgba(244, 114, 182, 0.15), rgba(255, 245, 250, 0.95));
+  color-scheme: light;
+}
+
+/* 5. KARALIŠKA ALYVA (karaliska-alyva) – kosminė violetinė & indigo */
+[data-theme="karaliska-alyva"][data-mode="dark"] {
+  --bg: #110c21;
+  --bg-glow:
+    radial-gradient(ellipse 76% 48% at 58% -8%, rgba(167, 139, 250, 0.25), transparent 62%),
+    radial-gradient(ellipse 58% 48% at 10% 82%, rgba(99, 102, 241, 0.22), transparent 64%),
+    radial-gradient(ellipse 46% 38% at 92% 74%, rgba(232, 121, 249, 0.14), transparent 60%);
+  --bg-elevated: rgba(20, 14, 38, 0.90);
+  --surface: rgba(31, 23, 56, 0.78);
+  --surface-soft: rgba(42, 32, 74, 0.74);
+  --surface-hover: rgba(56, 43, 96, 0.85);
+  --weekend-bg: rgba(167, 139, 250, 0.10);
+  --border: rgba(196, 181, 253, 0.17);
+  --border-strong: rgba(196, 181, 253, 0.32);
+  --card-rim: rgba(237, 233, 254, 0.12);
+  --spotlight: rgba(167, 139, 250, 0.13);
+  --grid-line: rgba(196, 181, 253, 0.12);
+  --text: #f5f3ff;
+  --text-muted: #b7aed8;
+  --text-subtle: #8277ab;
+  --accent: #a78bfa;
+  --accent-hover: #c4b5fd;
+  --accent-soft: rgba(167, 139, 250, 0.19);
+  --accent-glow: rgba(167, 139, 250, 0.46);
+  --accent-contrast: #140b29;
+  --rest: #34d399;
+  --rest-soft: rgba(52, 211, 153, 0.16);
+  --shared: #f472b6;
+  --shared-soft: rgba(244, 114, 182, 0.21);
+  --shared-glow: rgba(244, 114, 182, 0.44);
+  --shared-contrast: #240716;
+  --danger: #fb7185;
+  --danger-soft: rgba(251, 113, 133, 0.18);
+  --shadow: 0 20px 48px -12px rgba(8, 4, 22, 0.65);
+  --shadow-hover: 0 26px 56px -14px rgba(10, 5, 28, 0.78);
+  --wire-stroke: rgba(221, 214, 254, 0.48);
+  --wire-stroke-dim: rgba(221, 214, 254, 0.16);
+  --wire-fill: #130e24;
+  --slot-rytas: linear-gradient(135deg, rgba(167, 139, 250, 0.22), rgba(31, 23, 58, 0.85));
+  --slot-diena: linear-gradient(135deg, rgba(129, 140, 248, 0.20), rgba(30, 24, 60, 0.85));
+  --slot-vakaras: linear-gradient(135deg, rgba(232, 121, 249, 0.22), rgba(38, 22, 58, 0.88));
+  color-scheme: dark;
+}
+[data-theme="karaliska-alyva"][data-mode="light"] {
+  --bg: #f3effe;
+  --bg-glow:
+    radial-gradient(ellipse 76% 48% at 62% -6%, rgba(139, 92, 246, 0.22), transparent 60%),
+    radial-gradient(ellipse 56% 44% at 12% 84%, rgba(236, 72, 153, 0.15), transparent 62%);
+  --bg-elevated: rgba(255, 255, 255, 0.86);
+  --surface: rgba(255, 255, 255, 0.80);
+  --surface-soft: rgba(241, 235, 254, 0.86);
+  --surface-hover: rgba(230, 220, 252, 0.94);
+  --weekend-bg: rgba(124, 58, 237, 0.06);
+  --border: rgba(109, 40, 217, 0.14);
+  --border-strong: rgba(109, 40, 217, 0.28);
+  --card-rim: rgba(255, 255, 255, 0.95);
+  --spotlight: rgba(124, 58, 237, 0.10);
+  --grid-line: rgba(109, 40, 217, 0.10);
+  --text: #1e1336;
+  --text-muted: #564679;
+  --text-subtle: #8070a3;
+  --accent: #7c3aed;
+  --accent-hover: #6d28d9;
+  --accent-soft: rgba(124, 58, 237, 0.13);
+  --accent-glow: rgba(124, 58, 237, 0.32);
+  --accent-contrast: #ffffff;
+  --rest: #0d9488;
+  --rest-soft: rgba(13, 148, 136, 0.12);
+  --shared: #c93b78;
+  --shared-soft: rgba(201, 59, 120, 0.13);
+  --shared-glow: rgba(201, 59, 120, 0.28);
+  --shared-contrast: #ffffff;
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.11);
+  --shadow: 0 14px 36px -12px rgba(76, 29, 149, 0.14);
+  --shadow-hover: 0 22px 44px -14px rgba(76, 29, 149, 0.21);
+  --wire-stroke: rgba(58, 30, 108, 0.45);
+  --wire-stroke-dim: rgba(58, 30, 108, 0.14);
+  --wire-fill: #f6f2ff;
+  --slot-rytas: linear-gradient(135deg, rgba(167, 139, 250, 0.18), rgba(248, 245, 255, 0.94));
+  --slot-diena: linear-gradient(135deg, rgba(129, 140, 248, 0.16), rgba(246, 247, 255, 0.94));
+  --slot-vakaras: linear-gradient(135deg, rgba(236, 72, 153, 0.14), rgba(254, 245, 252, 0.95));
+  color-scheme: light;
+}
+
+/* 6. SMARAGDO RAMYBĖ (smaragdo-ramybe) – botaninis miškas & šampanas */
+[data-theme="smaragdo-ramybe"][data-mode="dark"] {
+  --bg: #081613;
+  --bg-glow:
+    radial-gradient(ellipse 74% 48% at 60% -6%, rgba(52, 211, 153, 0.20), transparent 62%),
+    radial-gradient(ellipse 54% 44% at 12% 84%, rgba(228, 201, 109, 0.13), transparent 62%);
+  --bg-elevated: rgba(9, 25, 21, 0.90);
+  --surface: rgba(16, 38, 33, 0.78);
+  --surface-soft: rgba(23, 52, 45, 0.74);
+  --surface-hover: rgba(32, 68, 59, 0.85);
+  --weekend-bg: rgba(52, 211, 153, 0.08);
+  --border: rgba(110, 231, 183, 0.15);
+  --border-strong: rgba(110, 231, 183, 0.29);
+  --card-rim: rgba(209, 250, 229, 0.11);
+  --spotlight: rgba(52, 211, 153, 0.11);
+  --grid-line: rgba(110, 231, 183, 0.11);
+  --text: #eff8f5;
+  --text-muted: #9bc0b6;
+  --text-subtle: #688e84;
+  --accent: #34d399;
+  --accent-hover: #6ee7b7;
+  --accent-soft: rgba(52, 211, 153, 0.17);
+  --accent-glow: rgba(52, 211, 153, 0.42);
+  --accent-contrast: #061c14;
+  --rest: #e4c96d;
+  --rest-soft: rgba(228, 201, 109, 0.16);
+  --shared: #ee7d97;
+  --shared-soft: rgba(238, 125, 151, 0.20);
+  --shared-glow: rgba(238, 125, 151, 0.40);
+  --shared-contrast: #220811;
+  --danger: #f07b7b;
+  --danger-soft: rgba(240, 123, 123, 0.18);
+  --shadow: 0 20px 48px -12px rgba(2, 12, 10, 0.64);
+  --shadow-hover: 0 26px 56px -14px rgba(2, 14, 11, 0.76);
+  --wire-stroke: rgba(209, 250, 229, 0.48);
+  --wire-stroke-dim: rgba(209, 250, 229, 0.15);
+  --wire-fill: #0a1a16;
+  --slot-rytas: linear-gradient(135deg, rgba(228, 201, 109, 0.18), rgba(18, 42, 36, 0.84));
+  --slot-diena: linear-gradient(135deg, rgba(52, 211, 153, 0.18), rgba(17, 42, 37, 0.84));
+  --slot-vakaras: linear-gradient(135deg, rgba(72, 128, 146, 0.24), rgba(16, 36, 36, 0.88));
+  color-scheme: dark;
+}
+[data-theme="smaragdo-ramybe"][data-mode="light"] {
+  --bg: #eef7f2;
+  --bg-glow:
+    radial-gradient(ellipse 74% 48% at 62% -6%, rgba(52, 211, 153, 0.22), transparent 62%),
+    radial-gradient(ellipse 52% 42% at 12% 84%, rgba(212, 176, 78, 0.15), transparent 62%);
+  --bg-elevated: rgba(255, 255, 255, 0.88);
+  --surface: rgba(255, 255, 255, 0.82);
+  --surface-soft: rgba(233, 246, 239, 0.86);
+  --surface-hover: rgba(218, 239, 228, 0.94);
+  --weekend-bg: rgba(5, 150, 105, 0.06);
+  --border: rgba(6, 95, 70, 0.14);
+  --border-strong: rgba(6, 95, 70, 0.28);
+  --card-rim: rgba(255, 255, 255, 0.95);
+  --spotlight: rgba(5, 150, 105, 0.10);
+  --grid-line: rgba(6, 95, 70, 0.10);
+  --text: #0f261e;
+  --text-muted: #42665a;
+  --text-subtle: #6e9285;
+  --accent: #059669;
+  --accent-hover: #047857;
+  --accent-soft: rgba(5, 150, 105, 0.13);
+  --accent-glow: rgba(5, 150, 105, 0.30);
+  --accent-contrast: #ffffff;
+  --rest: #a6781e;
+  --rest-soft: rgba(166, 120, 30, 0.12);
+  --shared: #c14467;
+  --shared-soft: rgba(193, 68, 103, 0.12);
+  --shared-glow: rgba(193, 68, 103, 0.28);
+  --shared-contrast: #ffffff;
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.11);
+  --shadow: 0 14px 36px -12px rgba(6, 95, 70, 0.13);
+  --shadow-hover: 0 22px 44px -14px rgba(6, 95, 70, 0.20);
+  --wire-stroke: rgba(16, 72, 54, 0.45);
+  --wire-stroke-dim: rgba(16, 72, 54, 0.14);
+  --wire-fill: #f2faf6;
+  --slot-rytas: linear-gradient(135deg, rgba(212, 176, 78, 0.16), rgba(246, 252, 248, 0.95));
+  --slot-diena: linear-gradient(135deg, rgba(52, 211, 153, 0.16), rgba(244, 252, 248, 0.95));
+  --slot-vakaras: linear-gradient(135deg, rgba(96, 146, 172, 0.15), rgba(243, 249, 252, 0.95));
+  color-scheme: light;
+}
+
+/* 7. ROŽINIS KVARCAS (rozinis-kvarcas) – sakura & rožinis auksas */
+[data-theme="rozinis-kvarcas"][data-mode="dark"] {
+  --bg: #170d16;
+  --bg-glow:
+    radial-gradient(ellipse 74% 48% at 62% -6%, rgba(244, 143, 177, 0.22), transparent 62%),
+    radial-gradient(ellipse 52% 44% at 10% 82%, rgba(240, 201, 122, 0.13), transparent 62%);
+  --bg-elevated: rgba(28, 15, 27, 0.90);
+  --surface: rgba(41, 24, 39, 0.78);
+  --surface-soft: rgba(54, 33, 52, 0.74);
+  --surface-hover: rgba(70, 43, 67, 0.86);
+  --weekend-bg: rgba(244, 143, 177, 0.09);
+  --border: rgba(248, 198, 216, 0.16);
+  --border-strong: rgba(248, 198, 216, 0.30);
+  --card-rim: rgba(255, 228, 238, 0.11);
+  --spotlight: rgba(244, 143, 177, 0.12);
+  --grid-line: rgba(248, 198, 216, 0.11);
+  --text: #fcf3f6;
+  --text-muted: #c8a8b7;
+  --text-subtle: #927181;
+  --accent: #f3b5c8;
+  --accent-hover: #fbd0dd;
+  --accent-soft: rgba(243, 181, 200, 0.18);
+  --accent-glow: rgba(243, 181, 200, 0.42);
+  --accent-contrast: #240b15;
+  --rest: #7dd3b5;
+  --rest-soft: rgba(125, 211, 181, 0.16);
+  --shared: #f0c97a;
+  --shared-soft: rgba(240, 201, 122, 0.20);
+  --shared-glow: rgba(240, 201, 122, 0.40);
+  --shared-contrast: #221608;
+  --danger: #fb7185;
+  --danger-soft: rgba(251, 113, 133, 0.18);
+  --shadow: 0 20px 48px -12px rgba(12, 3, 10, 0.65);
+  --shadow-hover: 0 26px 56px -14px rgba(14, 4, 12, 0.78);
+  --wire-stroke: rgba(252, 231, 239, 0.48);
+  --wire-stroke-dim: rgba(252, 231, 239, 0.16);
+  --wire-fill: #1a0f19;
+  --slot-rytas: linear-gradient(135deg, rgba(240, 201, 122, 0.18), rgba(45, 26, 43, 0.85));
+  --slot-diena: linear-gradient(135deg, rgba(244, 143, 177, 0.18), rgba(47, 27, 45, 0.85));
+  --slot-vakaras: linear-gradient(135deg, rgba(147, 86, 178, 0.24), rgba(40, 22, 48, 0.88));
+  color-scheme: dark;
+}
+[data-theme="rozinis-kvarcas"][data-mode="light"] {
+  --bg: #fdf1f5;
+  --bg-glow:
+    radial-gradient(ellipse 75% 48% at 62% -6%, rgba(244, 114, 182, 0.22), transparent 60%),
+    radial-gradient(ellipse 54% 44% at 10% 84%, rgba(251, 191, 36, 0.15), transparent 62%);
+  --bg-elevated: rgba(255, 255, 255, 0.88);
+  --surface: rgba(255, 255, 255, 0.82);
+  --surface-soft: rgba(252, 235, 241, 0.86);
+  --surface-hover: rgba(249, 222, 232, 0.94);
+  --weekend-bg: rgba(219, 39, 119, 0.055);
+  --border: rgba(157, 23, 77, 0.14);
+  --border-strong: rgba(157, 23, 77, 0.28);
+  --card-rim: rgba(255, 255, 255, 0.95);
+  --spotlight: rgba(219, 39, 119, 0.10);
+  --grid-line: rgba(157, 23, 77, 0.10);
+  --text: #2c1220;
+  --text-muted: #70485c;
+  --text-subtle: #9c7287;
+  --accent: #be2b67;
+  --accent-hover: #9f1f53;
+  --accent-soft: rgba(190, 43, 103, 0.12);
+  --accent-glow: rgba(190, 43, 103, 0.30);
+  --accent-contrast: #ffffff;
+  --rest: #0d9488;
+  --rest-soft: rgba(13, 148, 136, 0.12);
+  --shared: #b07a1c;
+  --shared-soft: rgba(176, 122, 28, 0.13);
+  --shared-glow: rgba(176, 122, 28, 0.28);
+  --shared-contrast: #ffffff;
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.11);
+  --shadow: 0 14px 36px -12px rgba(157, 23, 77, 0.13);
+  --shadow-hover: 0 22px 44px -14px rgba(157, 23, 77, 0.20);
+  --wire-stroke: rgba(108, 28, 62, 0.45);
+  --wire-stroke-dim: rgba(108, 28, 62, 0.14);
+  --wire-fill: #fff5f8;
+  --slot-rytas: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(255, 248, 250, 0.95));
+  --slot-diena: linear-gradient(135deg, rgba(244, 114, 182, 0.15), rgba(255, 246, 249, 0.95));
+  --slot-vakaras: linear-gradient(135deg, rgba(168, 85, 247, 0.15), rgba(250, 245, 255, 0.95));
+  color-scheme: light;
+}
+
+/* 8. VANDENYNO GELMĖ (vandenyno-gelme) – gilus turkis & akvamarinas */
+[data-theme="vandenyno-gelme"][data-mode="dark"] {
+  --bg: #061820;
+  --bg-glow:
+    radial-gradient(ellipse 76% 48% at 54% -8%, rgba(6, 182, 212, 0.25), transparent 62%),
+    radial-gradient(ellipse 56% 46% at 12% 84%, rgba(14, 116, 144, 0.24), transparent 64%),
+    radial-gradient(ellipse 46% 36% at 90% 78%, rgba(251, 113, 133, 0.13), transparent 60%);
+  --bg-elevated: rgba(8, 27, 36, 0.90);
+  --surface: rgba(14, 41, 54, 0.78);
+  --surface-soft: rgba(20, 55, 72, 0.74);
+  --surface-hover: rgba(28, 72, 94, 0.85);
+  --weekend-bg: rgba(34, 211, 238, 0.09);
+  --border: rgba(103, 232, 249, 0.16);
+  --border-strong: rgba(103, 232, 249, 0.32);
+  --card-rim: rgba(207, 250, 254, 0.12);
+  --spotlight: rgba(34, 211, 238, 0.12);
+  --grid-line: rgba(103, 232, 249, 0.11);
+  --text: #ecfeff;
+  --text-muted: #98c5d1;
+  --text-subtle: #6493a1;
+  --accent: #22d3ee;
+  --accent-hover: #67e8f9;
+  --accent-soft: rgba(34, 211, 238, 0.18);
+  --accent-glow: rgba(34, 211, 238, 0.45);
+  --accent-contrast: #041820;
+  --rest: #4ade80;
+  --rest-soft: rgba(74, 222, 128, 0.16);
+  --shared: #fb7185;
+  --shared-soft: rgba(251, 113, 133, 0.21);
+  --shared-glow: rgba(251, 113, 133, 0.42);
+  --shared-contrast: #24070d;
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.18);
+  --shadow: 0 20px 48px -12px rgba(2, 14, 20, 0.65);
+  --shadow-hover: 0 26px 56px -14px rgba(2, 16, 24, 0.78);
+  --wire-stroke: rgba(165, 243, 252, 0.50);
+  --wire-stroke-dim: rgba(165, 243, 252, 0.16);
+  --wire-fill: #071a22;
+  --slot-rytas: linear-gradient(135deg, rgba(34, 211, 238, 0.20), rgba(14, 42, 56, 0.84));
+  --slot-diena: linear-gradient(135deg, rgba(20, 184, 166, 0.20), rgba(14, 44, 54, 0.84));
+  --slot-vakaras: linear-gradient(135deg, rgba(59, 130, 246, 0.24), rgba(15, 36, 62, 0.88));
+  color-scheme: dark;
+}
+[data-theme="vandenyno-gelme"][data-mode="light"] {
+  --bg: #e6f8fb;
+  --bg-glow:
+    radial-gradient(ellipse 76% 48% at 22% -6%, rgba(34, 211, 238, 0.26), transparent 60%),
+    radial-gradient(ellipse 58% 44% at 88% 82%, rgba(251, 113, 133, 0.14), transparent 62%);
+  --bg-elevated: rgba(255, 255, 255, 0.86);
+  --surface: rgba(255, 255, 255, 0.80);
+  --surface-soft: rgba(226, 247, 251, 0.86);
+  --surface-hover: rgba(207, 241, 248, 0.94);
+  --weekend-bg: rgba(8, 145, 178, 0.06);
+  --border: rgba(14, 116, 144, 0.15);
+  --border-strong: rgba(14, 116, 144, 0.30);
+  --card-rim: rgba(255, 255, 255, 0.95);
+  --spotlight: rgba(6, 182, 212, 0.12);
+  --grid-line: rgba(14, 116, 144, 0.11);
+  --text: #0b242c;
+  --text-muted: #3b6370;
+  --text-subtle: #688e9b;
+  --accent: #0891b2;
+  --accent-hover: #0e7490;
+  --accent-soft: rgba(8, 145, 178, 0.13);
+  --accent-glow: rgba(8, 145, 178, 0.32);
+  --accent-contrast: #ffffff;
+  --rest: #059669;
+  --rest-soft: rgba(5, 150, 105, 0.12);
+  --shared: #e11d48;
+  --shared-soft: rgba(225, 29, 72, 0.12);
+  --shared-glow: rgba(225, 29, 72, 0.28);
+  --shared-contrast: #ffffff;
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.11);
+  --shadow: 0 14px 36px -12px rgba(14, 116, 144, 0.14);
+  --shadow-hover: 0 22px 44px -14px rgba(14, 116, 144, 0.22);
+  --wire-stroke: rgba(14, 68, 84, 0.45);
+  --wire-stroke-dim: rgba(14, 68, 84, 0.14);
+  --wire-fill: #edfafc;
+  --slot-rytas: linear-gradient(135deg, rgba(34, 211, 238, 0.18), rgba(242, 252, 254, 0.94));
+  --slot-diena: linear-gradient(135deg, rgba(20, 184, 166, 0.16), rgba(242, 252, 251, 0.94));
+  --slot-vakaras: linear-gradient(135deg, rgba(59, 130, 246, 0.16), rgba(242, 247, 255, 0.95));
+  color-scheme: light;
+}
+
+/* 9. GRAFITO MINIMALAS (grafito-monochromas) – šveicariškas titanas & platina */
+[data-theme="grafito-monochromas"][data-mode="dark"] {
+  --bg: #0e1014;
+  --bg-glow:
+    radial-gradient(ellipse 72% 44% at 55% -6%, rgba(226, 232, 240, 0.12), transparent 62%),
+    radial-gradient(ellipse 52% 42% at 14% 84%, rgba(148, 163, 184, 0.10), transparent 62%);
+  --bg-elevated: rgba(18, 20, 26, 0.92);
+  --surface: rgba(26, 29, 37, 0.82);
+  --surface-soft: rgba(36, 40, 50, 0.78);
+  --surface-hover: rgba(48, 53, 66, 0.88);
+  --weekend-bg: rgba(203, 213, 225, 0.07);
+  --border: rgba(226, 232, 240, 0.13);
+  --border-strong: rgba(226, 232, 240, 0.26);
+  --card-rim: rgba(255, 255, 255, 0.10);
+  --spotlight: rgba(255, 255, 255, 0.08);
+  --grid-line: rgba(226, 232, 240, 0.09);
+  --text: #f8fafc;
+  --text-muted: #a1a9b8;
+  --text-subtle: #6e7787;
+  --accent: #e2e8f0;
+  --accent-hover: #ffffff;
+  --accent-soft: rgba(226, 232, 240, 0.14);
+  --accent-glow: rgba(226, 232, 240, 0.34);
+  --accent-contrast: #0f1117;
+  --rest: #6ee7b7;
+  --rest-soft: rgba(110, 231, 183, 0.15);
+  --shared: #f07694;
+  --shared-soft: rgba(240, 118, 148, 0.20);
+  --shared-glow: rgba(240, 118, 148, 0.40);
+  --shared-contrast: #1f070e;
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.18);
+  --shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.62);
+  --shadow-hover: 0 26px 56px -14px rgba(0, 0, 0, 0.76);
+  --wire-stroke: rgba(226, 232, 240, 0.46);
+  --wire-stroke-dim: rgba(226, 232, 240, 0.15);
+  --wire-fill: #101217;
+  --slot-rytas: linear-gradient(135deg, rgba(226, 232, 240, 0.10), rgba(28, 31, 40, 0.88));
+  --slot-diena: linear-gradient(135deg, rgba(148, 163, 184, 0.10), rgba(29, 32, 41, 0.88));
+  --slot-vakaras: linear-gradient(135deg, rgba(100, 116, 139, 0.15), rgba(25, 28, 38, 0.90));
+  color-scheme: dark;
+}
+[data-theme="grafito-monochromas"][data-mode="light"] {
+  --bg: #f1f3f6;
+  --bg-glow:
+    radial-gradient(ellipse 72% 44% at 62% -4%, rgba(148, 163, 184, 0.20), transparent 62%),
+    radial-gradient(ellipse 52% 40% at 14% 84%, rgba(203, 213, 225, 0.22), transparent 62%);
+  --bg-elevated: rgba(255, 255, 255, 0.90);
+  --surface: rgba(255, 255, 255, 0.84);
+  --surface-soft: rgba(241, 244, 248, 0.88);
+  --surface-hover: rgba(229, 234, 241, 0.95);
+  --weekend-bg: rgba(30, 41, 59, 0.045);
+  --border: rgba(30, 41, 59, 0.12);
+  --border-strong: rgba(30, 41, 59, 0.26);
+  --card-rim: rgba(255, 255, 255, 0.96);
+  --spotlight: rgba(30, 41, 59, 0.07);
+  --grid-line: rgba(30, 41, 59, 0.09);
+  --text: #111827;
+  --text-muted: #4b5563;
+  --text-subtle: #7b8494;
+  --accent: #1f2937;
+  --accent-hover: #0f172a;
+  --accent-soft: rgba(31, 41, 55, 0.10);
+  --accent-glow: rgba(31, 41, 55, 0.24);
+  --accent-contrast: #ffffff;
+  --rest: #0d9488;
+  --rest-soft: rgba(13, 148, 136, 0.12);
+  --shared: #be123c;
+  --shared-soft: rgba(190, 18, 60, 0.11);
+  --shared-glow: rgba(190, 18, 60, 0.26);
+  --shared-contrast: #ffffff;
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.10);
+  --shadow: 0 14px 36px -12px rgba(15, 23, 42, 0.10);
+  --shadow-hover: 0 22px 44px -14px rgba(15, 23, 42, 0.16);
+  --wire-stroke: rgba(30, 41, 59, 0.45);
+  --wire-stroke-dim: rgba(30, 41, 59, 0.14);
+  --wire-fill: #f6f7f9;
+  --slot-rytas: linear-gradient(135deg, rgba(148, 163, 184, 0.14), rgba(248, 249, 251, 0.95));
+  --slot-diena: linear-gradient(135deg, rgba(100, 116, 139, 0.12), rgba(246, 248, 250, 0.95));
+  --slot-vakaras: linear-gradient(135deg, rgba(71, 85, 105, 0.14), rgba(243, 245, 249, 0.95));
+  color-scheme: light;
+}
+
+/* 10. VULKANINIS KORALAS (vulkaninis-koralas) – bazaltas & šiltas koralas */
+[data-theme="vulkaninis-koralas"][data-mode="dark"] {
+  --bg: #171112;
+  --bg-glow:
+    radial-gradient(ellipse 75% 48% at 58% -8%, rgba(244, 106, 94, 0.24), transparent 62%),
+    radial-gradient(ellipse 56% 46% at 12% 84%, rgba(245, 158, 11, 0.15), transparent 64%);
+  --bg-elevated: rgba(28, 20, 21, 0.90);
+  --surface: rgba(41, 29, 31, 0.78);
+  --surface-soft: rgba(55, 39, 42, 0.74);
+  --surface-hover: rgba(71, 50, 54, 0.86);
+  --weekend-bg: rgba(244, 106, 94, 0.09);
+  --border: rgba(252, 165, 165, 0.16);
+  --border-strong: rgba(252, 165, 165, 0.30);
+  --card-rim: rgba(255, 228, 224, 0.11);
+  --spotlight: rgba(244, 106, 94, 0.12);
+  --grid-line: rgba(252, 165, 165, 0.11);
+  --text: #fef2f2;
+  --text-muted: #d1b1b4;
+  --text-subtle: #9a797d;
+  --accent: #f47264;
+  --accent-hover: #fb9489;
+  --accent-soft: rgba(244, 114, 100, 0.19);
+  --accent-glow: rgba(244, 114, 100, 0.44);
+  --accent-contrast: #210908;
+  --rest: #4ade80;
+  --rest-soft: rgba(74, 222, 128, 0.15);
+  --shared: #c084fc;
+  --shared-soft: rgba(192, 132, 252, 0.20);
+  --shared-glow: rgba(192, 132, 252, 0.42);
+  --shared-contrast: #1b0829;
+  --danger: #fca5a5;
+  --danger-soft: rgba(252, 165, 165, 0.18);
+  --shadow: 0 20px 48px -12px rgba(14, 5, 6, 0.65);
+  --shadow-hover: 0 26px 56px -14px rgba(16, 6, 7, 0.78);
+  --wire-stroke: rgba(254, 215, 215, 0.48);
+  --wire-stroke-dim: rgba(254, 215, 215, 0.16);
+  --wire-fill: #1a1213;
+  --slot-rytas: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(44, 30, 31, 0.85));
+  --slot-diena: linear-gradient(135deg, rgba(244, 114, 100, 0.20), rgba(46, 30, 32, 0.85));
+  --slot-vakaras: linear-gradient(135deg, rgba(168, 85, 247, 0.22), rgba(40, 26, 42, 0.88));
+  color-scheme: dark;
+}
+[data-theme="vulkaninis-koralas"][data-mode="light"] {
+  --bg: #fdf2f0;
+  --bg-glow:
+    radial-gradient(ellipse 75% 48% at 18% -6%, rgba(244, 114, 100, 0.24), transparent 60%),
+    radial-gradient(ellipse 60% 44% at 88% 82%, rgba(192, 132, 252, 0.16), transparent 62%);
+  --bg-elevated: rgba(255, 254, 253, 0.88);
+  --surface: rgba(255, 255, 255, 0.82);
+  --surface-soft: rgba(253, 236, 233, 0.86);
+  --surface-hover: rgba(250, 222, 218, 0.94);
+  --weekend-bg: rgba(220, 68, 55, 0.055);
+  --border: rgba(153, 42, 34, 0.14);
+  --border-strong: rgba(153, 42, 34, 0.28);
+  --card-rim: rgba(255, 255, 255, 0.95);
+  --spotlight: rgba(220, 68, 55, 0.10);
+  --grid-line: rgba(153, 42, 34, 0.10);
+  --text: #291312;
+  --text-muted: #6e4a47;
+  --text-subtle: #997370;
+  --accent: #d4473a;
+  --accent-hover: #b8372b;
+  --accent-soft: rgba(212, 71, 58, 0.13);
+  --accent-glow: rgba(212, 71, 58, 0.30);
+  --accent-contrast: #ffffff;
+  --rest: #15803d;
+  --rest-soft: rgba(21, 128, 61, 0.12);
+  --shared: #7e22ce;
+  --shared-soft: rgba(126, 34, 206, 0.12);
+  --shared-glow: rgba(126, 34, 206, 0.28);
+  --shared-contrast: #ffffff;
+  --danger: #b91c1c;
+  --danger-soft: rgba(185, 28, 28, 0.11);
+  --shadow: 0 14px 36px -12px rgba(153, 42, 34, 0.13);
+  --shadow-hover: 0 22px 44px -14px rgba(153, 42, 34, 0.20);
+  --wire-stroke: rgba(102, 34, 30, 0.45);
+  --wire-stroke-dim: rgba(102, 34, 30, 0.14);
+  --wire-fill: #fff6f4;
+  --slot-rytas: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(255, 248, 244, 0.95));
+  --slot-diena: linear-gradient(135deg, rgba(244, 114, 100, 0.16), rgba(255, 246, 244, 0.95));
+  --slot-vakaras: linear-gradient(135deg, rgba(168, 85, 247, 0.15), rgba(250, 245, 255, 0.95));
+  color-scheme: light;
+}
+
+/* ==========================================================================
+   PRABANGI INTERAKTYVI STIKLO SISTEMA
+   ========================================================================== */
 
 * {
   box-sizing: border-box;
@@ -168,6 +870,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100dvh;
+  transition: background-color 300ms ease, color 220ms ease;
 }
 
 body {
@@ -185,31 +888,66 @@ body {
 }
 
 .card {
+  position: relative;
   background-color: var(--surface);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
   border: 1px solid var(--border);
-  border-radius: 1rem;
-  box-shadow: var(--shadow);
-  transition: border-color 220ms ease, background-color 220ms ease, box-shadow 260ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: 1.15rem;
+  box-shadow: inset 0 1px 0 var(--card-rim), var(--shadow);
+  transition:
+    border-color 220ms ease,
+    background-color 240ms ease,
+    box-shadow 260ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 260ms ease;
+  background: radial-gradient(
+    320px circle at var(--mx, 50%) var(--my, 0%),
+    var(--spotlight),
+    transparent 70%
+  );
 }
 
 .card:hover {
-  border-color: color-mix(in srgb, var(--border-strong) 78%, var(--border));
+  border-color: var(--border-strong);
+  box-shadow: inset 0 1px 0 var(--card-rim), var(--shadow-hover);
+}
+
+.card:hover::before {
+  opacity: 1;
 }
 
 .card-interactive {
-  transition: border-color 200ms ease, background-color 200ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+  transition:
+    border-color 200ms ease,
+    background-color 200ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms ease;
 }
 
 .card-interactive:hover {
-  transform: translateY(-1.5px);
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--border-strong));
-  box-shadow: 0 12px 32px -14px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent);
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border-strong));
+  box-shadow:
+    inset 0 1px 0 var(--card-rim),
+    0 16px 34px -14px rgba(0, 0, 0, 0.42),
+    0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .card-soft {
   background-color: var(--surface-soft);
   border: 1px solid var(--border);
-  border-radius: 0.8rem;
+  border-radius: 0.9rem;
+  box-shadow: inset 0 1px 0 var(--card-rim);
 }
 
 .input-field {
@@ -217,10 +955,10 @@ body {
   background-color: var(--bg-elevated);
   border: 1px solid var(--border);
   color: var(--text);
-  border-radius: 0.65rem;
+  border-radius: 0.72rem;
   padding: 0.6rem 0.85rem;
   font-size: 0.89rem;
-  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+  transition: border-color 160ms ease, box-shadow 180ms ease, background-color 160ms ease;
 }
 
 .input-field::placeholder {
@@ -237,7 +975,7 @@ body {
   background-color: var(--accent);
   color: var(--accent-contrast);
   font-weight: 600;
-  border-radius: 0.65rem;
+  border-radius: 0.72rem;
   padding: 0.55rem 1rem;
   font-size: 0.85rem;
   letter-spacing: 0.01em;
@@ -246,17 +984,19 @@ body {
   justify-content: center;
   gap: 0.4rem;
   border: 1px solid transparent;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 6px 18px -8px var(--accent-glow);
   cursor: pointer;
-  transition: background-color 150ms ease, transform 120ms ease, box-shadow 180ms ease, opacity 150ms ease;
+  transition: background-color 150ms ease, transform 130ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, opacity 150ms ease;
 }
 
 .btn-primary:hover:not(:disabled) {
   background-color: var(--accent-hover);
-  box-shadow: 0 0 22px -6px var(--accent-glow);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 10px 26px -6px var(--accent-glow);
 }
 
 .btn-primary:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.975);
 }
 
 .btn-primary:disabled {
@@ -268,7 +1008,7 @@ body {
   background-color: var(--surface-soft);
   color: var(--text);
   font-weight: 500;
-  border-radius: 0.65rem;
+  border-radius: 0.72rem;
   padding: 0.5rem 0.88rem;
   font-size: 0.84rem;
   display: inline-flex;
@@ -276,17 +1016,19 @@ body {
   justify-content: center;
   gap: 0.4rem;
   border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--card-rim);
   cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 130ms ease;
 }
 
 .btn-ghost:hover:not(:disabled) {
   background-color: var(--surface-hover);
   border-color: var(--border-strong);
+  transform: translateY(-0.5px);
 }
 
 .btn-ghost:active:not(:disabled) {
-  transform: scale(0.985);
+  transform: scale(0.98);
 }
 
 .btn-ghost:disabled {
@@ -313,253 +1055,89 @@ body {
 }
 
 @keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
 }
-
 @keyframes sectionEnter {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.996);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  from { opacity: 0; transform: translateY(8px) scale(0.996); }
+  to { opacity: 1; transform: none; }
 }
-
 @keyframes pageFlipNext {
-  from {
-    opacity: 0;
-    transform: translateX(22px) rotateY(-2.5deg);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  from { opacity: 0; transform: translateX(22px) rotateY(-2.5deg); }
+  to { opacity: 1; transform: none; }
 }
-
 @keyframes pageFlipPrev {
-  from {
-    opacity: 0;
-    transform: translateX(-22px) rotateY(2.5deg);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  from { opacity: 0; transform: translateX(-22px) rotateY(2.5deg); }
+  to { opacity: 1; transform: none; }
 }
-
 @keyframes pulseGlow {
-  0%, 100% {
-    opacity: 0.68;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.07);
-  }
+  0%, 100% { opacity: 0.68; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.07); }
 }
-
 @keyframes floatSlow {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-3.5px);
-  }
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3.5px); }
 }
-
 @keyframes starTwinkle {
-  0%, 100% {
-    opacity: 0.2;
-    transform: scale(0.85);
-  }
-  50% {
-    opacity: 0.88;
-    transform: scale(1.25);
-  }
+  0%, 100% { opacity: 0.2; transform: scale(0.85); }
+  50% { opacity: 0.88; transform: scale(1.25); }
 }
-
 @keyframes waveDrift {
-  0%, 100% {
-    transform: translateX(0px);
-  }
-  50% {
-    transform: translateX(7px);
-  }
+  0%, 100% { transform: translateX(0px); }
+  50% { transform: translateX(7px); }
 }
-
 @keyframes sailBob {
-  0%, 100% {
-    transform: translateY(0px) rotate(-1.4deg);
-  }
-  50% {
-    transform: translateY(-2.5px) rotate(1.6deg);
-  }
+  0%, 100% { transform: translateY(0px) rotate(-1.4deg); }
+  50% { transform: translateY(-2.5px) rotate(1.6deg); }
 }
-
 @keyframes snowFall {
-  0% {
-    opacity: 0;
-    transform: translate(0px, -8px);
-  }
-  20% {
-    opacity: 0.78;
-  }
-  80% {
-    opacity: 0.65;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(8px, 24px);
-  }
+  0% { opacity: 0; transform: translate(0px, -8px); }
+  20% { opacity: 0.78; }
+  80% { opacity: 0.65; }
+  100% { opacity: 0; transform: translate(8px, 24px); }
 }
-
 @keyframes shootingStar {
-  0%, 72% {
-    opacity: 0;
-    transform: translate(0px, 0px);
-  }
-  78% {
-    opacity: 0.95;
-  }
-  92% {
-    opacity: 0;
-    transform: translate(-54px, 26px);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-54px, 26px);
-  }
+  0%, 72% { opacity: 0; transform: translate(0px, 0px); }
+  78% { opacity: 0.95; }
+  92% { opacity: 0; transform: translate(-54px, 26px); }
+  100% { opacity: 0; transform: translate(-54px, 26px); }
 }
-
 @keyframes campfireFlicker {
-  0%, 100% {
-    transform: scaleY(1) scaleX(1);
-    opacity: 0.92;
-  }
-  35% {
-    transform: scaleY(1.12) scaleX(0.95);
-    opacity: 1;
-  }
-  70% {
-    transform: scaleY(0.92) scaleX(1.05);
-    opacity: 0.84;
-  }
+  0%, 100% { transform: scaleY(1) scaleX(1); opacity: 0.92; }
+  35% { transform: scaleY(1.12) scaleX(0.95); opacity: 1; }
+  70% { transform: scaleY(0.92) scaleX(1.05); opacity: 0.84; }
 }
-
 @keyframes lighthouseSweep {
-  0%, 100% {
-    opacity: 0.16;
-  }
-  50% {
-    opacity: 0.56;
-  }
+  0%, 100% { opacity: 0.16; }
+  50% { opacity: 0.56; }
 }
-
 @keyframes leafDrift {
-  0% {
-    opacity: 0;
-    transform: translate(0px, -6px) rotate(0deg);
-  }
-  20% {
-    opacity: 0.82;
-  }
-  80% {
-    opacity: 0.6;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(16px, 26px) rotate(48deg);
-  }
+  0% { opacity: 0; transform: translate(0px, -6px) rotate(0deg); }
+  20% { opacity: 0.82; }
+  80% { opacity: 0.6; }
+  100% { opacity: 0; transform: translate(16px, 26px) rotate(48deg); }
 }
 
-.animate-fade-in {
-  animation: fadeInUp 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-.animate-section-enter {
-  animation: sectionEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-.animate-page-next {
-  animation: pageFlipNext 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-.animate-page-prev {
-  animation: pageFlipPrev 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-.animate-pulse-glow {
-  animation: pulseGlow 4.5s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.animate-float-slow {
-  animation: floatSlow 5.5s ease-in-out infinite;
-}
-
-.animate-star-twinkle {
-  animation: starTwinkle 3.8s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.animate-wave-drift {
-  animation: waveDrift 6.5s ease-in-out infinite;
-}
-
-.animate-sail-bob {
-  animation: sailBob 4.8s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: center bottom;
-}
-
-.animate-snow-fall {
-  animation: snowFall 5.2s linear infinite;
-}
-
-.animate-shooting-star {
-  animation: shootingStar 6.8s ease-out infinite;
-}
-
-.animate-campfire {
-  animation: campfireFlicker 2.4s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: center bottom;
-}
-
-.animate-lighthouse {
-  animation: lighthouseSweep 4.6s ease-in-out infinite;
-}
-
-.animate-leaf-drift {
-  animation: leafDrift 6.2s ease-in-out infinite;
-}
+.animate-fade-in { animation: fadeInUp 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.animate-section-enter { animation: sectionEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.animate-page-next { animation: pageFlipNext 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.animate-page-prev { animation: pageFlipPrev 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.animate-pulse-glow { animation: pulseGlow 4.5s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.animate-float-slow { animation: floatSlow 5.5s ease-in-out infinite; }
+.animate-star-twinkle { animation: starTwinkle 3.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.animate-wave-drift { animation: waveDrift 6.5s ease-in-out infinite; }
+.animate-sail-bob { animation: sailBob 4.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
+.animate-snow-fall { animation: snowFall 5.2s linear infinite; }
+.animate-shooting-star { animation: shootingStar 6.8s ease-out infinite; }
+.animate-campfire { animation: campfireFlicker 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
+.animate-lighthouse { animation: lighthouseSweep 4.6s ease-in-out infinite; }
+.animate-leaf-drift { animation: leafDrift 6.2s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-in,
-  .animate-section-enter,
-  .animate-page-next,
-  .animate-page-prev,
-  .animate-pulse-glow,
-  .animate-float-slow,
-  .animate-star-twinkle,
-  .animate-wave-drift,
-  .animate-sail-bob,
-  .animate-snow-fall,
-  .animate-shooting-star,
-  .animate-campfire,
-  .animate-lighthouse,
-  .animate-leaf-drift {
+  .animate-fade-in, .animate-section-enter, .animate-page-next, .animate-page-prev,
+  .animate-pulse-glow, .animate-float-slow, .animate-star-twinkle, .animate-wave-drift,
+  .animate-sail-bob, .animate-snow-fall, .animate-shooting-star, .animate-campfire,
+  .animate-lighthouse, .animate-leaf-drift {
     animation: none !important;
   }
 }

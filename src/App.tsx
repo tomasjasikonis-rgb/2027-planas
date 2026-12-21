@@ -23,6 +23,8 @@ export function App() {
     updateData,
     theme,
     setTheme,
+    colorMode,
+    setColorMode,
     role,
     setRole,
     roomCode,
@@ -75,8 +77,8 @@ export function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         data={data}
-        theme={theme}
-        onSelectTheme={setTheme}
+        colorMode={colorMode}
+        onChangeColorMode={setColorMode}
         viewMode={viewMode}
         onSelectViewMode={setViewMode}
         syncStatus={syncStatus}
@@ -159,6 +161,8 @@ export function App() {
         onUpdateScopeLabels={(nextLabels) => updateData((prev) => ({ ...prev, scopeLabels: nextLabels }))}
         theme={theme}
         onSelectTheme={setTheme}
+        colorMode={colorMode}
+        onChangeColorMode={setColorMode}
         role={role}
         onSelectRole={setRole}
         roomCode={roomCode}

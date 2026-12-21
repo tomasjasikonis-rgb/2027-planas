@@ -1519,7 +1519,7 @@ export function TodaySection({
                           style={{
                             backgroundColor: done ? 'var(--rest)' : 'transparent',
                             borderColor: done ? 'var(--rest)' : 'var(--border-strong)',
-                            color: '#081812',
+                            color: done ? 'var(--accent-contrast)' : 'var(--text-muted)',
                           }}
                         >
                           {done && <Check className="w-3 h-3" />}

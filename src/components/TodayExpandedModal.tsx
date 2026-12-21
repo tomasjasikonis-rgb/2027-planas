@@ -549,7 +549,7 @@ export function TodayExpandedModal({
                                   style={{
                                     backgroundColor: task.done ? 'var(--rest)' : 'transparent',
                                     borderColor: task.done ? 'var(--rest)' : 'var(--border-strong)',
-                                    color: '#081812',
+                                    color: task.done ? 'var(--accent-contrast)' : 'var(--text-muted)',
                                   }}
                                 >
                                   {task.done && <Check className="w-3 h-3" />}
@@ -727,7 +727,7 @@ export function TodayExpandedModal({
                       style={{
                         backgroundColor: f.done ? 'var(--rest)' : 'transparent',
                         borderColor: f.done ? 'var(--rest)' : 'var(--border-strong)',
-                        color: '#081812',
+                        color: f.done ? 'var(--accent-contrast)' : 'var(--text-muted)',
                       }}
                     >
                       {f.done ? <Check className="w-3.5 h-3.5" /> : <span className="text-xs font-bold">{idx + 1}</span>}
@@ -821,7 +821,7 @@ export function TodayExpandedModal({
                           style={{
                             backgroundColor: done ? 'var(--rest)' : 'transparent',
                             borderColor: done ? 'var(--rest)' : 'var(--border-strong)',
-                            color: '#081812',
+                            color: done ? 'var(--accent-contrast)' : 'var(--text-muted)',
                           }}
                         >
                           {done && <Check className="w-3.5 h-3.5" />}
