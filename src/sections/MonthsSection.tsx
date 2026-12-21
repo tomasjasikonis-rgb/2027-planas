@@ -637,45 +637,50 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
     <div className="space-y-6">
       {/* Viršutinė mėnesio kortelė su 12 unikalių gyvų piešinių ir mėnesių juosta */}
       <section className="card overflow-hidden">
-        <div
-          key={`hero-${selectedMonth}`}
-          className={`grid grid-cols-1 lg:grid-cols-12 items-center ${
-            flipDirection === 'next' ? 'animate-page-next' : 'animate-page-prev'
-          }`}
-        >
+        <div className="grid grid-cols-1 lg:grid-cols-12 items-center">
           <div className="lg:col-span-6 p-6 sm:p-7 space-y-3">
             <p className="text-[11px] uppercase tracking-[0.22em] font-semibold" style={{ color: viewMode === 'musu' ? 'var(--shared)' : 'var(--accent)' }}>
               2027 · {selectedMonth} / 12 mėnuo · {viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}
             </p>
-            <div className="flex items-center gap-3">
+            <div className="inline-flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => selectMonth(Math.max(1, selectedMonth - 1))}
                 disabled={selectedMonth === 1}
-                className="btn-ghost !p-2"
+                className="btn-ghost !p-2 shrink-0"
                 aria-label="Ankstesnis mėnuo"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <h2 className="font-serif-display text-4xl sm:text-5xl font-semibold leading-none">
+              <h2
+                key={`month-title-${selectedMonth}`}
+                className="font-serif-display text-4xl sm:text-5xl font-semibold leading-none w-[195px] sm:w-[240px] text-center whitespace-nowrap shrink-0 animate-fade-in"
+              >
                 {MONTHS_LT[selectedMonth - 1]}
               </h2>
               <button
                 type="button"
                 onClick={() => selectMonth(Math.min(12, selectedMonth + 1))}
                 disabled={selectedMonth === 12}
-                className="btn-ghost !p-2"
+                className="btn-ghost !p-2 shrink-0"
                 aria-label="Kitas mėnuo"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs sm:text-sm italic" style={{ color: 'var(--text-muted)' }}>
+            <p
+              key={`month-int-${selectedMonth}`}
+              className="text-xs sm:text-sm italic animate-fade-in"
+              style={{ color: 'var(--text-muted)' }}
+            >
               {monthPlan.intentionByPerson[role] || monthPlan.sharedIntention || 'Įrašykite šio mėnesio intenciją žemiau.'}
             </p>
           </div>
           <div
-            className="lg:col-span-6 flex items-center justify-center px-4 py-2 border-t lg:border-t-0 lg:border-l"
+            key={`hero-art-${selectedMonth}`}
+            className={`lg:col-span-6 flex items-center justify-center px-4 py-2 border-t lg:border-t-0 lg:border-l ${
+              flipDirection === 'next' ? 'animate-page-next' : 'animate-page-prev'
+            }`}
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--wire-fill)' }}
           >
             <SeasonalBannerArt month={selectedMonth} />
