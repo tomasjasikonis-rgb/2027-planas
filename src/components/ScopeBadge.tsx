@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useContext } from 'react';
 import { User, Users } from 'lucide-react';
-import { VisibilityScope } from '../types';
+import { ViewMode, VisibilityScope } from '../types';
 
 const ScopeLabelsContext = createContext<Record<VisibilityScope, string>>({
   as: 'Aš',
@@ -26,13 +26,16 @@ export function ScopeBadge({ scope }: { scope: VisibilityScope }) {
   const isShared = scope === 'bendras';
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium leading-snug whitespace-nowrap"
+      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-snug whitespace-nowrap border"
       style={{
         backgroundColor: isShared ? 'var(--shared-soft)' : 'var(--accent-soft)',
+        borderColor: isShared
+          ? 'color-mix(in srgb, var(--shared) 36%, transparent)'
+          : 'color-mix(in srgb, var(--accent) 36%, transparent)',
         color: isShared ? 'var(--shared)' : 'var(--accent)',
       }}
     >
-      {isShared ? <Users className="w-3 h-3" /> : <User className="w-3 h-3" />}
+      {isShared ? <Users className="w-3 h-3 shrink-0" /> : <User className="w-3 h-3 shrink-0" />}
       {isShared ? labels.bendras : labels.as}
     </span>
   );
@@ -58,7 +61,7 @@ export function ScopeSelector({
       <button
         type="button"
         onClick={() => onChange('as')}
-        className={`inline-flex items-center gap-1.5 rounded-[0.65rem] font-medium transition-colors cursor-pointer ${
+        className={`inline-flex items-center gap-1.5 rounded-[0.65rem] font-semibold transition-colors cursor-pointer ${
           compact ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-xs sm:text-sm'
         }`}
         style={{
@@ -66,69 +69,74 @@ export function ScopeSelector({
           color: value === 'as' ? 'var(--accent-contrast)' : 'var(--text-muted)',
         }}
       >
-        <User className="w-3.5 h-3.5" />
+        <User className="w-3.5 h-3.5 shrink-0" />
         {labels.as}
       </button>
       <button
         type="button"
         onClick={() => onChange('bendras')}
-        className={`inline-flex items-center gap-1.5 rounded-[0.65rem] font-medium transition-colors cursor-pointer ${
+        className={`inline-flex items-center gap-1.5 rounded-[0.65rem] font-semibold transition-colors cursor-pointer ${
           compact ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-xs sm:text-sm'
         }`}
         style={{
           backgroundColor: value === 'bendras' ? 'var(--shared)' : 'transparent',
-          color: value === 'bendras' ? '#0e131f' : 'var(--text-muted)',
+          color: value === 'bendras' ? 'var(--shared-contrast)' : 'var(--text-muted)',
         }}
       >
-        <Users className="w-3.5 h-3.5" />
+        <Users className="w-3.5 h-3.5 shrink-0" />
         {labels.bendras}
       </button>
     </div>
   );
 }
 
-export type ScopeFilter = 'visi' | 'as' | 'bendras';
+export type ScopeFilter = ViewMode;
 
 export function ScopeFilterTabs({
   value,
   onChange,
 }: {
-  value: ScopeFilter;
-  onChange: (next: ScopeFilter) => void;
+  value: ViewMode;
+  onChange: (next: ViewMode) => void;
 }) {
   const labels = useScopeLabels();
-  const options: { id: ScopeFilter; label: string }[] = [
-    { id: 'visi', label: 'Visi' },
-    { id: 'as', label: labels.as },
-    { id: 'bendras', label: labels.bendras },
-  ];
   return (
     <div
-      className="inline-flex rounded-xl p-1 border shrink-0"
+      className="inline-flex rounded-xl p-1 border shrink-0 gap-1"
       style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)' }}
       role="tablist"
-      aria-label="Filtras pagal priklausomybę"
+      aria-label="Rodinio pasirinkimas: Aš arba Mūsų"
     >
-      {options.map((opt) => {
-        const active = value === opt.id;
-        return (
-          <button
-            key={opt.id}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => onChange(opt.id)}
-            className="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-colors cursor-pointer"
-            style={{
-              backgroundColor: active ? 'var(--surface)' : 'transparent',
-              color: active ? 'var(--text)' : 'var(--text-muted)',
-              boxShadow: active ? '0 2px 8px rgba(0,0,0,0.12)' : 'none',
-            }}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
+      <button
+        type="button"
+        role="tab"
+        aria-selected={value === 'as'}
+        onClick={() => onChange('as')}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer"
+        style={{
+          backgroundColor: value === 'as' ? 'var(--accent)' : 'transparent',
+          color: value === 'as' ? 'var(--accent-contrast)' : 'var(--text-muted)',
+          boxShadow: value === 'as' ? '0 0 14px -4px var(--accent-glow)' : 'none',
+        }}
+      >
+        <User className="w-3.5 h-3.5 shrink-0" />
+        {labels.as}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={value === 'musu'}
+        onClick={() => onChange('musu')}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer"
+        style={{
+          backgroundColor: value === 'musu' ? 'var(--shared)' : 'transparent',
+          color: value === 'musu' ? 'var(--shared-contrast)' : 'var(--text-muted)',
+          boxShadow: value === 'musu' ? '0 0 14px -4px var(--shared-glow)' : 'none',
+        }}
+      >
+        <Users className="w-3.5 h-3.5 shrink-0" />
+        {labels.bendras}
+      </button>
     </div>
   );
 }

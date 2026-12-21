@@ -6,6 +6,7 @@ export type ThemeId =
 
 export type PersonRole = 'as' | 'partneris';
 export type VisibilityScope = 'as' | 'bendras';
+export type ViewMode = 'as' | 'musu';
 
 export type NavSection =
   | 'siandiena'

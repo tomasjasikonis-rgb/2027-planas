@@ -14,8 +14,9 @@ import {
   User,
   Users,
 } from 'lucide-react';
-import { AppData, NavSection, PersonRole, SyncStatus, ThemeId } from '../types';
-import { getRoleDisplayName, THEMES } from '../lib/storage';
+import { AppData, NavSection, SyncStatus, ThemeId, ViewMode } from '../types';
+import { THEMES } from '../lib/storage';
+import { useScopeLabels } from './ScopeBadge';
 
 const SIDEBAR_STORAGE_KEY = 'aiskumo-metai-2027:sidebar-collapsed';
 
@@ -40,8 +41,8 @@ interface LayoutProps {
   data: AppData;
   theme: ThemeId;
   onSelectTheme: (t: ThemeId) => void;
-  role: PersonRole;
-  onSelectRole: (r: PersonRole) => void;
+  viewMode: ViewMode;
+  onSelectViewMode: (m: ViewMode) => void;
   syncStatus: SyncStatus;
   roomCode: string;
   onOpenSettings: () => void;
@@ -55,8 +56,8 @@ export function Layout({
   data,
   theme,
   onSelectTheme,
-  role,
-  onSelectRole,
+  viewMode,
+  onSelectViewMode,
   syncStatus,
   roomCode,
   onOpenSettings,
@@ -82,6 +83,7 @@ export function Layout({
   }, [sidebarCollapsed]);
 
   const currentThemeMeta = THEMES.find((t) => t.id === theme) ?? THEMES[0];
+  const scopeLabels = useScopeLabels();
   const toggleSidebar = () => setSidebarCollapsed((c) => !c);
 
   return (
@@ -133,46 +135,58 @@ export function Layout({
             </button>
           </div>
 
-          {/* Rolės perjungiklis „Aš“ / „Partneris“ – fiksuoto aukščio, kad niekas nešokinėtų */}
+          {/* Pagrindinis režimo perjungiklis „Aš“ (geltona) / „Mūsų“ (šviesiai vyšninė) */}
           <div className="h-10">
             {sidebarCollapsed ? (
               <button
                 type="button"
-                onClick={() => onSelectRole(role === 'as' ? 'partneris' : 'as')}
-                className="w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-colors"
+                onClick={() => onSelectViewMode(viewMode === 'as' ? 'musu' : 'as')}
+                className="w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-all duration-200"
                 style={{
-                  backgroundColor: 'var(--accent-soft)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--accent)',
+                  backgroundColor: viewMode === 'as' ? 'var(--accent-soft)' : 'var(--shared-soft)',
+                  borderColor: viewMode === 'as' ? 'var(--accent)' : 'var(--shared)',
+                  color: viewMode === 'as' ? 'var(--accent)' : 'var(--shared)',
                 }}
-                title={`Dabar: ${getRoleDisplayName(data, role)} · Spustelėkite pakeisti`}
-                aria-label="Perjungti profilį"
+                title={
+                  viewMode === 'as'
+                    ? `Rodinys: ${scopeLabels.as} (tik mano) · Spustelėkite perjungti į ${scopeLabels.bendras}`
+                    : `Rodinys: ${scopeLabels.bendras} (mano + bendri) · Spustelėkite perjungti į ${scopeLabels.as}`
+                }
+                aria-label="Perjungti tarp Aš ir Mūsų"
               >
-                {role === 'as' ? <User className="w-[18px] h-[18px] shrink-0" /> : <Users className="w-[18px] h-[18px] shrink-0" />}
+                {viewMode === 'as' ? <User className="w-[18px] h-[18px] shrink-0" /> : <Users className="w-[18px] h-[18px] shrink-0" />}
               </button>
             ) : (
               <div
                 className="h-10 p-1 rounded-2xl border grid grid-cols-2 gap-1"
                 style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)' }}
               >
-                {(['as', 'partneris'] as PersonRole[]).map((r) => {
-                  const active = role === r;
-                  return (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => onSelectRole(r)}
-                      className="flex items-center justify-center gap-1.5 px-2 rounded-xl text-xs font-semibold transition-all cursor-pointer truncate"
-                      style={{
-                        backgroundColor: active ? 'var(--accent)' : 'transparent',
-                        color: active ? 'var(--accent-contrast)' : 'var(--text-muted)',
-                      }}
-                    >
-                      {r === 'as' ? <User className="w-3.5 h-3.5 shrink-0" /> : <Users className="w-3.5 h-3.5 shrink-0" />}
-                      <span className="truncate">{getRoleDisplayName(data, r)}</span>
-                    </button>
-                  );
-                })}
+                <button
+                  type="button"
+                  onClick={() => onSelectViewMode('as')}
+                  className="flex items-center justify-center gap-1.5 px-2 rounded-xl text-xs font-semibold transition-all duration-200 cursor-pointer truncate"
+                  style={{
+                    backgroundColor: viewMode === 'as' ? 'var(--accent)' : 'transparent',
+                    color: viewMode === 'as' ? 'var(--accent-contrast)' : 'var(--text-muted)',
+                    boxShadow: viewMode === 'as' ? '0 0 14px -4px var(--accent-glow)' : 'none',
+                  }}
+                >
+                  <User className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{scopeLabels.as}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectViewMode('musu')}
+                  className="flex items-center justify-center gap-1.5 px-2 rounded-xl text-xs font-semibold transition-all duration-200 cursor-pointer truncate"
+                  style={{
+                    backgroundColor: viewMode === 'musu' ? 'var(--shared)' : 'transparent',
+                    color: viewMode === 'musu' ? 'var(--shared-contrast)' : 'var(--text-muted)',
+                    boxShadow: viewMode === 'musu' ? '0 0 14px -4px var(--shared-glow)' : 'none',
+                  }}
+                >
+                  <Users className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{scopeLabels.bendras}</span>
+                </button>
               </div>
             )}
           </div>
@@ -327,20 +341,35 @@ export function Layout({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onSelectRole(role === 'as' ? 'partneris' : 'as')}
-              className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                borderColor: 'var(--border-strong)',
-                color: 'var(--accent)',
-              }}
-              title="Perjungti tarp Aš ir Partneris"
+            <div
+              className="lg:hidden inline-flex rounded-xl p-0.5 border"
+              style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)' }}
             >
-              {role === 'as' ? <User className="w-3.5 h-3.5" /> : <Users className="w-3.5 h-3.5" />}
-              {getRoleDisplayName(data, role)}
-            </button>
+              <button
+                type="button"
+                onClick={() => onSelectViewMode('as')}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: viewMode === 'as' ? 'var(--accent)' : 'transparent',
+                  color: viewMode === 'as' ? 'var(--accent-contrast)' : 'var(--text-muted)',
+                }}
+              >
+                <User className="w-3 h-3" />
+                {scopeLabels.as}
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectViewMode('musu')}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: viewMode === 'musu' ? 'var(--shared)' : 'transparent',
+                  color: viewMode === 'musu' ? 'var(--shared-contrast)' : 'var(--text-muted)',
+                }}
+              >
+                <Users className="w-3 h-3" />
+                {scopeLabels.bendras}
+              </button>
+            </div>
 
             {/* Temos paletė viršuje dešinėje */}
             <div className="relative">

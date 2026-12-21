@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { NavSection } from './types';
+import { useEffect, useState } from 'react';
+import { NavSection, ViewMode } from './types';
 import { getDefault2027Today, getWeekKeyForDate, parseDateKey } from './lib/dates2027';
 import { getScopeLabels } from './lib/storage';
 import { useAppState } from './hooks/useAppState';
@@ -12,6 +12,8 @@ import { MonthsSection } from './sections/MonthsSection';
 import { WeekSection } from './sections/WeekSection';
 import { DiscoverySection } from './sections/DiscoverySection';
 import { ListsSection } from './sections/ListsSection';
+
+const VIEW_MODE_KEY = 'aiskumo-metai-2027:view-mode';
 
 export function App() {
   const defaultToday = getDefault2027Today();
@@ -39,6 +41,22 @@ export function App() {
   const [selectedMonth, setSelectedMonth] = useState<number>(parseDateKey(defaultToday).month);
   const [selectedWeekKey, setSelectedWeekKey] = useState<string>(getWeekKeyForDate(defaultToday));
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    try {
+      const saved = localStorage.getItem(VIEW_MODE_KEY);
+      return saved === 'musu' ? 'musu' : 'as';
+    } catch {
+      return 'as';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(VIEW_MODE_KEY, viewMode);
+    } catch {
+      // ignore storage errors
+    }
+  }, [viewMode]);
 
   const handleOpenDateInToday = (dateKey: string) => {
     setSelectedDate(dateKey);
@@ -59,8 +77,8 @@ export function App() {
         data={data}
         theme={theme}
         onSelectTheme={setTheme}
-        role={role}
-        onSelectRole={setRole}
+        viewMode={viewMode}
+        onSelectViewMode={setViewMode}
         syncStatus={syncStatus}
         roomCode={roomCode}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -68,22 +86,67 @@ export function App() {
       >
         <div key={activeSection} className="animate-section-enter">
           {activeSection === 'siandiena' && (
-            <TodaySection data={data} role={role} selectedDate={selectedDate} onChangeDate={setSelectedDate} onUpdateData={updateData} />
+            <TodaySection
+              data={data}
+              role={role}
+              viewMode={viewMode}
+              onChangeViewMode={setViewMode}
+              selectedDate={selectedDate}
+              onChangeDate={setSelectedDate}
+              onUpdateData={updateData}
+            />
           )}
           {activeSection === 'savaite' && (
-            <WeekSection data={data} role={role} selectedWeekKey={selectedWeekKey} onChangeWeekKey={setSelectedWeekKey} onUpdateData={updateData} />
+            <WeekSection
+              data={data}
+              role={role}
+              viewMode={viewMode}
+              onChangeViewMode={setViewMode}
+              selectedWeekKey={selectedWeekKey}
+              onChangeWeekKey={setSelectedWeekKey}
+              onUpdateData={updateData}
+            />
           )}
           {activeSection === 'menesiai' && (
-            <MonthsSection data={data} role={role} selectedMonth={selectedMonth} onChangeMonth={setSelectedMonth} onUpdateData={updateData} onOpenDateInToday={handleOpenDateInToday} />
+            <MonthsSection
+              data={data}
+              role={role}
+              viewMode={viewMode}
+              onChangeViewMode={setViewMode}
+              selectedMonth={selectedMonth}
+              onChangeMonth={setSelectedMonth}
+              onUpdateData={updateData}
+              onOpenDateInToday={handleOpenDateInToday}
+            />
           )}
           {activeSection === 'metai' && (
-            <MountainSection data={data} role={role} onUpdateData={updateData} onOpenDateInToday={handleOpenDateInToday} />
+            <MountainSection
+              data={data}
+              role={role}
+              viewMode={viewMode}
+              onChangeViewMode={setViewMode}
+              onUpdateData={updateData}
+              onOpenDateInToday={handleOpenDateInToday}
+            />
           )}
           {activeSection === 'atradimas' && (
-            <DiscoverySection data={data} role={role} referenceDate={selectedDate} onUpdateData={updateData} />
+            <DiscoverySection
+              data={data}
+              role={role}
+              viewMode={viewMode}
+              onChangeViewMode={setViewMode}
+              referenceDate={selectedDate}
+              onUpdateData={updateData}
+            />
           )}
           {activeSection === 'sarasai' && (
-            <ListsSection data={data} role={role} onUpdateData={updateData} />
+            <ListsSection
+              data={data}
+              role={role}
+              viewMode={viewMode}
+              onChangeViewMode={setViewMode}
+              onUpdateData={updateData}
+            />
           )}
         </div>
       </Layout>

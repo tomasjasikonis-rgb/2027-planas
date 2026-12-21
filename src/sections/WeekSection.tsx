@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, Clock, Coffee, Edit3, Plus, Trash2, X } from 'lucide-react';
-import { AppData, PersonRole, VisibilityScope, WeeklyItem } from '../types';
+import { AppData, PersonRole, ViewMode, VisibilityScope, WeeklyItem } from '../types';
 import { getDefault2027Today, getWeekByKey, getWeekKeyForDate, WEEKDAYS_FULL_LT, WEEKDAYS_SHORT_LT, WEEKS_2027 } from '../lib/dates2027';
 import { createId } from '../lib/storage';
-import { ScopeBadge, ScopeFilter, ScopeFilterTabs, ScopeSelector } from '../components/ScopeBadge';
+import { ScopeBadge, ScopeFilterTabs, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 
 interface WeekSectionProps {
   data: AppData;
   role: PersonRole;
+  viewMode: ViewMode;
+  onChangeViewMode: (m: ViewMode) => void;
   selectedWeekKey: string;
   onChangeWeekKey: (weekKey: string) => void;
   onUpdateData: (updater: (prev: AppData) => AppData) => void;
 }
 
-export function WeekSection({ data, role, selectedWeekKey, onChangeWeekKey, onUpdateData }: WeekSectionProps) {
-  const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('visi');
+export function WeekSection({ data, role, viewMode, onChangeViewMode, selectedWeekKey, onChangeWeekKey, onUpdateData }: WeekSectionProps) {
+  const scopeLabels = useScopeLabels();
   const [addingDayIndex, setAddingDayIndex] = useState<number | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [newTimeHint, setNewTimeHint] = useState('');
@@ -38,10 +40,8 @@ export function WeekSection({ data, role, selectedWeekKey, onChangeWeekKey, onUp
 
   const weekItems = data.weeklyItems.filter((item) => {
     if (item.weekKey !== currentWeek.weekKey) return false;
-    if (item.scope === 'as' && item.owner !== role) return false;
-    if (scopeFilter === 'as') return item.scope === 'as';
-    if (scopeFilter === 'bendras') return item.scope === 'bendras';
-    return true;
+    if (viewMode === 'as') return item.scope === 'as' && item.owner === role;
+    return (item.scope === 'as' && item.owner === role) || item.scope === 'bendras';
   });
 
   const completedCount = weekItems.filter((i) => i.done).length;
@@ -50,7 +50,7 @@ export function WeekSection({ data, role, selectedWeekKey, onChangeWeekKey, onUp
     setAddingDayIndex(dayIndex);
     setNewTitle('');
     setNewTimeHint('');
-    setNewScope(scopeFilter === 'bendras' ? 'bendras' : 'as');
+    setNewScope(viewMode === 'musu' ? 'bendras' : 'as');
   };
 
   const handleAddItem = (e: React.FormEvent, dayIndex: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
@@ -61,6 +61,7 @@ export function WeekSection({ data, role, selectedWeekKey, onChangeWeekKey, onUp
       ...prev,
       weeklyItems: [...prev.weeklyItems, { id: createId('wk'), weekKey: currentWeek.weekKey, dayIndex, title: trimmed, timeHint: newTimeHint.trim(), done: false, scope: newScope, owner: role }],
     }));
+    if (newScope === 'bendras' && viewMode === 'as') onChangeViewMode('musu');
     setNewTitle('');
     setNewTimeHint('');
     setAddingDayIndex(null);
@@ -88,7 +89,9 @@ export function WeekSection({ data, role, selectedWeekKey, onChangeWeekKey, onUp
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <p className="text-xs uppercase tracking-[0.2em] font-semibold" style={{ color: 'var(--accent)' }}>Savaitės planas · 2027</p>
+          <p className="text-xs uppercase tracking-[0.2em] font-semibold" style={{ color: viewMode === 'musu' ? 'var(--shared)' : 'var(--accent)' }}>
+            Savaitės planas · {viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}
+          </p>
           <h2 className="font-serif-display text-3xl sm:text-4xl font-semibold mt-1">
             {currentWeek.weekNumber}-oji savaitė ({currentWeek.rangeLabel})
           </h2>
@@ -98,7 +101,7 @@ export function WeekSection({ data, role, selectedWeekKey, onChangeWeekKey, onUp
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <ScopeFilterTabs value={scopeFilter} onChange={setScopeFilter} />
+          <ScopeFilterTabs value={viewMode} onChange={onChangeViewMode} />
           <div className="flex items-center gap-1.5">
             <button
               type="button"
@@ -202,26 +205,47 @@ export function WeekSection({ data, role, selectedWeekKey, onChangeWeekKey, onUp
                   <p className="text-xs italic py-2" style={{ color: 'var(--text-subtle)' }}>Laisva diena be įrašų</p>
                 ) : (
                   <ul className="space-y-2">
-                    {dayItems.map((item) => (
-                      <li key={item.id} className="p-2.5 rounded-xl border space-y-1.5" style={{ backgroundColor: item.done ? 'var(--surface-soft)' : 'var(--bg-elevated)', borderColor: 'var(--border)' }}>
-                        <div className="flex items-start gap-2">
-                          <button type="button" onClick={() => handleToggleItem(item.id)} className="w-4 h-4 mt-0.5 rounded border flex items-center justify-center shrink-0 cursor-pointer" style={{ backgroundColor: item.done ? 'var(--accent)' : 'transparent', borderColor: item.done ? 'var(--accent)' : 'var(--border-strong)', color: 'var(--accent-contrast)' }}>
-                            {item.done && <Check className="w-2.5 h-2.5" />}
-                          </button>
-                          <p className={`text-xs font-medium leading-snug flex-1 break-words ${item.done ? 'line-through opacity-60' : ''}`}>{item.title}</p>
-                        </div>
-                        <div className="flex items-center justify-between gap-1 pt-0.5">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {item.timeHint && <span className="inline-flex items-center gap-1 text-[10px]" style={{ color: 'var(--text-muted)' }}><Clock className="w-2.5 h-2.5" />{item.timeHint}</span>}
-                            <ScopeBadge scope={item.scope} />
+                    {dayItems.map((item) => {
+                      const isShared = item.scope === 'bendras';
+                      return (
+                        <li
+                          key={item.id}
+                          className="p-2.5 rounded-xl border space-y-1.5"
+                          style={{
+                            backgroundColor: item.done ? 'var(--surface-soft)' : 'var(--bg-elevated)',
+                            borderColor: 'var(--border)',
+                            borderLeftWidth: '3px',
+                            borderLeftColor: isShared ? 'var(--shared)' : 'var(--accent)',
+                          }}
+                        >
+                          <div className="flex items-start gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleItem(item.id)}
+                              className="w-4 h-4 mt-0.5 rounded border flex items-center justify-center shrink-0 cursor-pointer"
+                              style={{
+                                backgroundColor: item.done ? (isShared ? 'var(--shared)' : 'var(--accent)') : 'transparent',
+                                borderColor: item.done ? (isShared ? 'var(--shared)' : 'var(--accent)') : 'var(--border-strong)',
+                                color: isShared ? 'var(--shared-contrast)' : 'var(--accent-contrast)',
+                              }}
+                            >
+                              {item.done && <Check className="w-2.5 h-2.5" />}
+                            </button>
+                            <p className={`text-xs font-medium leading-snug flex-1 break-words ${item.done ? 'line-through opacity-60' : ''}`}>{item.title}</p>
                           </div>
-                          <div className="flex items-center gap-0.5">
-                            <button type="button" onClick={() => setEditingItem({ ...item })} className="p-1 rounded opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--text-muted)' }}><Edit3 className="w-3 h-3" /></button>
-                            <button type="button" onClick={() => handleDeleteItem(item.id)} className="p-1 rounded opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--danger)' }}><Trash2 className="w-3 h-3" /></button>
+                          <div className="flex items-center justify-between gap-1 pt-0.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {item.timeHint && <span className="inline-flex items-center gap-1 text-[10px]" style={{ color: 'var(--text-muted)' }}><Clock className="w-2.5 h-2.5" />{item.timeHint}</span>}
+                              <ScopeBadge scope={item.scope} />
+                            </div>
+                            <div className="flex items-center gap-0.5">
+                              <button type="button" onClick={() => setEditingItem({ ...item })} className="p-1 rounded opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--text-muted)' }}><Edit3 className="w-3 h-3" /></button>
+                              <button type="button" onClick={() => handleDeleteItem(item.id)} className="p-1 rounded opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--danger)' }}><Trash2 className="w-3 h-3" /></button>
+                            </div>
                           </div>
-                        </div>
-                      </li>
-                    ))}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>

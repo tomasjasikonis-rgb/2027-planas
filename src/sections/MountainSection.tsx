@@ -18,7 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { AppData, MountainPlan, PersonRole, QuarterCamp, VisibilityScope, YearSpanEvent, YearSpanKind } from '../types';
+import { AppData, MountainPlan, PersonRole, QuarterCamp, ViewMode, VisibilityScope, YearSpanEvent, YearSpanKind } from '../types';
 import {
   addDays,
   formatLithuanianDate,
@@ -33,13 +33,15 @@ import {
   YEAR,
 } from '../lib/dates2027';
 import { isDayActiveForPerson } from '../lib/rhythm';
-import { createId, getRoleDisplayName } from '../lib/storage';
+import { createId } from '../lib/storage';
 import { TopographicMountain } from '../components/TopographicMountain';
 import { ScopeBadge, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 
 interface MountainSectionProps {
   data: AppData;
   role: PersonRole;
+  viewMode: ViewMode;
+  onChangeViewMode: (m: ViewMode) => void;
   onUpdateData: (updater: (prev: AppData) => AppData) => void;
   onOpenDateInToday: (dateKey: string) => void;
 }
@@ -105,9 +107,9 @@ function layoutMonthSegments(events: YearSpanEvent[], month: number) {
   });
 }
 
-export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }: MountainSectionProps) {
+export function MountainSection({ data, role, viewMode, onChangeViewMode, onUpdateData, onOpenDateInToday }: MountainSectionProps) {
   const scopeLabels = useScopeLabels();
-  const [goalMode, setGoalMode] = useState<'asmeninis' | 'bendras'>('asmeninis');
+  const goalMode: 'asmeninis' | 'bendras' = viewMode === 'musu' ? 'bendras' : 'asmeninis';
   const [selectedQuarter, setSelectedQuarter] = useState<1 | 2 | 3 | 4>(1);
   const [editingSummit, setEditingSummit] = useState(false);
   const [summitTitleDraft, setSummitTitleDraft] = useState('');
@@ -171,7 +173,7 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
     setEvStart(presetDate ?? selectedGridDate);
     setEvEnd(presetDate ?? selectedGridDate);
     setEvKind('kelione');
-    setEvScope('bendras');
+    setEvScope(viewMode === 'musu' ? 'bendras' : 'as');
     setEventModalOpen(true);
   };
 
@@ -203,6 +205,7 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
         yearEvents: [...prev.yearEvents, { id: createId('ye'), title: evTitle.trim(), startDate: safeStart, endDate: safeEnd, kind: evKind, scope: evScope, owner: role }],
       }));
     }
+    if (evScope === 'bendras' && viewMode === 'as') onChangeViewMode('musu');
     setEventModalOpen(false);
   };
 
@@ -286,16 +289,19 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
   const all2027Dates = useMemo(() => getAll2027Dates(), []);
   const settings = data.trackerSettings[role];
 
-  // Rodomi įvykiai su tiesiogine tempimo peržiūra
+  // Rodomi įvykiai su tiesiogine tempimo peržiūra („Aš“ = tik mano, „Mūsų“ = mano + mūsų)
   const visibleYearEvents = useMemo(() => {
     return (data.yearEvents ?? [])
-      .filter((ev) => (ev.scope === 'bendras' || ev.owner === role) && (kindFilter === 'visi' || ev.kind === kindFilter))
+      .filter((ev) => {
+        const allowed = viewMode === 'as' ? ev.scope === 'as' && ev.owner === role : (ev.scope === 'as' && ev.owner === role) || ev.scope === 'bendras';
+        return allowed && (kindFilter === 'visi' || ev.kind === kindFilter);
+      })
       .map((ev) =>
         dragEvent && dragEvent.eventId === ev.id
           ? { ...ev, startDate: dragEvent.previewStart, endDate: dragEvent.previewEnd }
           : ev
       );
-  }, [data.yearEvents, dragEvent, kindFilter, role]);
+  }, [data.yearEvents, dragEvent, kindFilter, role, viewMode]);
 
   const yearStats = useMemo(() => {
     let activeCount = 0;
@@ -349,7 +355,7 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
                   <button
                     type="button"
                     onClick={() => {
-                      setGoalMode('asmeninis');
+                      onChangeViewMode('as');
                       setEditingSummit(false);
                     }}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors"
@@ -359,18 +365,18 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
                     }}
                   >
                     <User className="w-3.5 h-3.5" />
-                    {getRoleDisplayName(data, role)}
+                    {scopeLabels.as}
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      setGoalMode('bendras');
+                      onChangeViewMode('musu');
                       setEditingSummit(false);
                     }}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors"
                     style={{
                       backgroundColor: goalMode === 'bendras' ? 'var(--shared)' : 'transparent',
-                      color: goalMode === 'bendras' ? '#0a0f18' : 'var(--text-muted)',
+                      color: goalMode === 'bendras' ? 'var(--shared-contrast)' : 'var(--text-muted)',
                     }}
                   >
                     <Users className="w-3.5 h-3.5" />
@@ -526,7 +532,7 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
                     style={{
                       backgroundColor: ms.done ? accentVar : 'transparent',
                       borderColor: ms.done ? accentVar : 'var(--border-strong)',
-                      color: goalMode === 'bendras' ? '#0a0f18' : 'var(--accent-contrast)',
+                      color: goalMode === 'bendras' ? 'var(--shared-contrast)' : 'var(--accent-contrast)',
                     }}
                   >
                     {ms.done && <Check className="w-3 h-3" />}
@@ -765,6 +771,11 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
                         {segments.map((seg) => {
                           const meta = SPAN_KIND_META[seg.event.kind];
                           const Icon = meta.icon;
+                          const isShared = seg.event.scope === 'bendras';
+                          const barBorder = isShared ? 'var(--shared)' : 'var(--accent)';
+                          const barBg = isShared
+                            ? 'color-mix(in srgb, var(--shared) 22%, var(--surface))'
+                            : 'color-mix(in srgb, var(--accent) 22%, var(--surface))';
                           const isBeingDragged = dragEvent?.eventId === seg.event.id;
                           return (
                             <div
@@ -773,7 +784,7 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
                               onPointerMove={isBeingDragged && dragEvent.mode === 'move' ? moveEventDrag : undefined}
                               onPointerUp={isBeingDragged && dragEvent.mode === 'move' ? (e) => endEventDrag(e, seg.event) : undefined}
                               onPointerCancel={isBeingDragged && dragEvent.mode === 'move' ? (e) => endEventDrag(e, seg.event) : undefined}
-                              title={`${seg.event.title} (${formatShortLithuanianDate(seg.event.startDate)} – ${formatShortLithuanianDate(seg.event.endDate)}) · Tempkite arba spustelėkite redagavimui`}
+                              title={`${seg.event.title} · ${isShared ? scopeLabels.bendras : scopeLabels.as} (${formatShortLithuanianDate(seg.event.startDate)} – ${formatShortLithuanianDate(seg.event.endDate)}) · Tempkite arba spustelėkite redagavimui`}
                               className={`pointer-events-auto group absolute h-[19px] rounded-[5px] border text-[10px] font-medium flex items-center gap-1 touch-none ${
                                 isBeingDragged
                                   ? 'cursor-grabbing z-30 shadow-lg ring-1 ring-[var(--accent)]'
@@ -783,9 +794,9 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
                                 left: `calc(${((seg.startDay - 1) / 31) * 100}% + 2px)`,
                                 width: `calc(${((seg.endDay - seg.startDay + 1) / 31) * 100}% - 4px)`,
                                 top: `${seg.lane * 22}px`,
-                                backgroundColor: meta.bg,
-                                borderColor: meta.border,
-                                color: meta.text,
+                                backgroundColor: barBg,
+                                borderColor: barBorder,
+                                color: 'var(--text)',
                               }}
                             >
                               {/* Kairysis trukmės tempimo kraštas */}
@@ -798,12 +809,12 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
                                   className="w-2 h-full shrink-0 cursor-ew-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                                   title="Keisti pradžios datą"
                                 >
-                                  <span className="w-[2px] h-2.5 rounded-full" style={{ backgroundColor: meta.border }} />
+                                  <span className="w-[2px] h-2.5 rounded-full" style={{ backgroundColor: barBorder }} />
                                 </span>
                               )}
 
                               <span className={`flex-1 flex items-center gap-1 truncate ${seg.startsBeforeMonth ? 'pl-1.5' : ''} ${seg.endsAfterMonth ? 'pr-1.5' : ''}`}>
-                                <Icon className="w-2.5 h-2.5 shrink-0" style={{ color: meta.border }} />
+                                <Icon className="w-2.5 h-2.5 shrink-0" style={{ color: barBorder }} />
                                 <span className="truncate">{seg.event.title}</span>
                               </span>
 
@@ -817,7 +828,7 @@ export function MountainSection({ data, role, onUpdateData, onOpenDateInToday }:
                                   className="w-2 h-full shrink-0 cursor-ew-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                                   title="Keisti pabaigos datą"
                                 >
-                                  <span className="w-[2px] h-2.5 rounded-full" style={{ backgroundColor: meta.border }} />
+                                  <span className="w-[2px] h-2.5 rounded-full" style={{ backgroundColor: barBorder }} />
                                 </span>
                               )}
                             </div>

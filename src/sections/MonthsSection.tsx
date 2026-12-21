@@ -21,7 +21,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { AppData, MonthPhoto, MonthPlan, PersonRole, VisibilityScope, YearSpanEvent } from '../types';
+import { AppData, MonthPhoto, MonthPlan, PersonRole, ViewMode, VisibilityScope, YearSpanEvent } from '../types';
 import {
   formatLithuanianDate,
   formatShortLithuanianDate,
@@ -34,12 +34,14 @@ import {
 } from '../lib/dates2027';
 import { isDayActiveForPerson } from '../lib/rhythm';
 import { createId, getRoleDisplayName } from '../lib/storage';
-import { ScopeBadge, ScopeSelector } from '../components/ScopeBadge';
+import { ScopeBadge, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 import { SeasonalBannerArt } from '../components/SeasonalBannerArt';
 
 interface MonthsSectionProps {
   data: AppData;
   role: PersonRole;
+  viewMode: ViewMode;
+  onChangeViewMode: (m: ViewMode) => void;
   selectedMonth: number;
   onChangeMonth: (m: number) => void;
   onUpdateData: (updater: (prev: AppData) => AppData) => void;
@@ -130,37 +132,23 @@ function layoutWeekRibbons(weekDates: (string | null)[], events: YearSpanEvent[]
   });
 }
 
-function getEventRibbonStyle(kind: YearSpanEvent['kind']) {
-  switch (kind) {
-    case 'kelione':
-    case 'svente':
-      return {
-        bg: 'color-mix(in srgb, var(--accent) 22%, var(--surface))',
-        border: 'var(--accent)',
-        text: 'var(--text)',
-      };
-    case 'poilsis':
-      return {
-        bg: 'color-mix(in srgb, var(--rest) 20%, var(--surface))',
-        border: 'var(--rest)',
-        text: 'var(--text)',
-      };
-    case 'ivykis':
-      return {
-        bg: 'color-mix(in srgb, var(--shared) 22%, var(--surface))',
-        border: 'var(--shared)',
-        text: 'var(--text)',
-      };
-    default:
-      return {
-        bg: 'var(--surface-hover)',
-        border: 'var(--border-strong)',
-        text: 'var(--text)',
-      };
+function getEventRibbonStyle(ev: YearSpanEvent) {
+  if (ev.scope === 'bendras') {
+    return {
+      bg: 'color-mix(in srgb, var(--shared) 22%, var(--surface))',
+      border: 'var(--shared)',
+      text: 'var(--text)',
+    };
   }
+  return {
+    bg: 'color-mix(in srgb, var(--accent) 20%, var(--surface))',
+    border: 'var(--accent)',
+    text: 'var(--text)',
+  };
 }
 
-export function MonthsSection({ data, role, selectedMonth, onChangeMonth, onUpdateData, onOpenDateInToday }: MonthsSectionProps) {
+export function MonthsSection({ data, role, viewMode, onChangeViewMode, selectedMonth, onChangeMonth, onUpdateData, onOpenDateInToday }: MonthsSectionProps) {
+  const scopeLabels = useScopeLabels();
   const [focusText, setFocusText] = useState('');
   const [focusScope, setFocusScope] = useState<VisibilityScope>('as');
   const [galleryMode, setGalleryMode] = useState<'juosta' | 'lenta'>('lenta');
@@ -206,17 +194,22 @@ export function MonthsSection({ data, role, selectedMonth, onChangeMonth, onUpda
   } | null>(null);
 
   const monthPlan: MonthPlan = data.months[selectedMonth];
-  const visibleFocuses = monthPlan.focuses.filter((f) => f.scope === 'bendras' || f.owner === role);
-  const visiblePhotos = monthPlan.photos.filter((p) => p.scope === 'bendras' || p.owner === role);
+  const visibleFocuses = monthPlan.focuses.filter((f) =>
+    viewMode === 'as' ? f.scope === 'as' && f.owner === role : (f.scope === 'as' && f.owner === role) || f.scope === 'bendras'
+  );
+  const visiblePhotos = monthPlan.photos.filter((p) =>
+    viewMode === 'as' ? p.scope === 'as' && p.owner === role : (p.scope === 'as' && p.owner === role) || p.scope === 'bendras'
+  );
 
   const daysInMonth = getDaysInMonth(selectedMonth);
   const monthEvents = useMemo(
     () =>
       (data.yearEvents ?? []).filter((ev) => {
-        if (ev.scope === 'as' && ev.owner !== role) return false;
+        const allowed = viewMode === 'as' ? ev.scope === 'as' && ev.owner === role : (ev.scope === 'as' && ev.owner === role) || ev.scope === 'bendras';
+        if (!allowed) return false;
         return ev.startDate <= toDateKey(YEAR, selectedMonth, daysInMonth) && ev.endDate >= toDateKey(YEAR, selectedMonth, 1);
       }),
-    [data.yearEvents, daysInMonth, role, selectedMonth]
+    [data.yearEvents, daysInMonth, role, selectedMonth, viewMode]
   );
 
   const updateMonth = (updater: (prev: MonthPlan) => MonthPlan) => {
@@ -232,6 +225,7 @@ export function MonthsSection({ data, role, selectedMonth, onChangeMonth, onUpda
     const trimmed = focusText.trim();
     if (!trimmed || visibleFocuses.length >= 3) return;
     updateMonth((m) => ({ ...m, focuses: [...m.focuses, { id: createId('mf'), text: trimmed, done: false, scope: focusScope, owner: role }] }));
+    if (focusScope === 'bendras' && viewMode === 'as') onChangeViewMode('musu');
     setFocusText('');
   };
 
@@ -280,6 +274,7 @@ export function MonthsSection({ data, role, selectedMonth, onChangeMonth, onUpda
     setPhotoFormOpen(false);
     setPhotoError('');
     setSelectedBoardId(newId);
+    if (photoScope === 'bendras' && viewMode === 'as') onChangeViewMode('musu');
   };
 
   const handleAddNoteCard = (e: React.FormEvent) => {
@@ -311,6 +306,7 @@ export function MonthsSection({ data, role, selectedMonth, onChangeMonth, onUpda
     setNoteFormOpen(false);
     setGalleryMode('lenta');
     setSelectedBoardId(newId);
+    if (photoScope === 'bendras' && viewMode === 'as') onChangeViewMode('musu');
   };
 
   // Automatinis estetiškas koliažo išdėstymas („Išdėlioti gražiai“)
@@ -635,8 +631,8 @@ export function MonthsSection({ data, role, selectedMonth, onChangeMonth, onUpda
           }`}
         >
           <div className="lg:col-span-6 p-6 sm:p-7 space-y-3">
-            <p className="text-[11px] uppercase tracking-[0.22em] font-semibold" style={{ color: 'var(--accent)' }}>
-              2027 · {selectedMonth} / 12 mėnuo
+            <p className="text-[11px] uppercase tracking-[0.22em] font-semibold" style={{ color: viewMode === 'musu' ? 'var(--shared)' : 'var(--accent)' }}>
+              2027 · {selectedMonth} / 12 mėnuo · {viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}
             </p>
             <div className="flex items-center gap-3">
               <button
@@ -802,7 +798,7 @@ export function MonthsSection({ data, role, selectedMonth, onChangeMonth, onUpda
                     {week.ribbons.length > 0 && (
                       <div className="pointer-events-none absolute inset-x-0 top-[36px] bottom-1">
                         {week.ribbons.map((ribbon) => {
-                          const style = getEventRibbonStyle(ribbon.event.kind);
+                          const style = getEventRibbonStyle(ribbon.event);
                           const leftPct = (ribbon.startCol / 7) * 100;
                           const widthPct = ((ribbon.endCol - ribbon.startCol + 1) / 7) * 100;
                           const radiusClass = `${ribbon.continuesLeft ? 'rounded-l-none border-l-0' : 'rounded-l-md'} ${
@@ -877,17 +873,19 @@ export function MonthsSection({ data, role, selectedMonth, onChangeMonth, onUpda
                 className="input-field resize-none text-sm"
               />
             </div>
-            <div>
-              <label className="text-xs font-medium block mb-1" style={{ color: 'var(--shared)' }}>
-                Mūsų mėnesio intencija
-              </label>
-              <textarea
-                rows={2}
-                value={monthPlan.sharedIntention}
-                onChange={(e) => updateMonth((m) => ({ ...m, sharedIntention: e.target.value }))}
-                className="input-field resize-none text-sm"
-              />
-            </div>
+            {viewMode === 'musu' && (
+              <div>
+                <label className="text-xs font-medium block mb-1" style={{ color: 'var(--shared)' }}>
+                  {scopeLabels.bendras} mėnesio intencija
+                </label>
+                <textarea
+                  rows={2}
+                  value={monthPlan.sharedIntention}
+                  onChange={(e) => updateMonth((m) => ({ ...m, sharedIntention: e.target.value }))}
+                  className="input-field resize-none text-sm"
+                />
+              </div>
+            )}
           </div>
         </section>
 
@@ -902,44 +900,49 @@ export function MonthsSection({ data, role, selectedMonth, onChangeMonth, onUpda
             </span>
           </div>
           <ul className="space-y-2">
-            {visibleFocuses.map((f) => (
-              <li
-                key={f.id}
-                className="flex items-center gap-3 p-3 rounded-xl border transition-colors"
-                style={{
-                  backgroundColor: f.done ? 'var(--accent-soft)' : 'var(--bg-elevated)',
-                  borderColor: f.done ? 'var(--border-strong)' : 'var(--border)',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateMonth((m) => ({
-                      ...m,
-                      focuses: m.focuses.map((item) => (item.id === f.id ? { ...item, done: !item.done } : item)),
-                    }))
-                  }
-                  className="w-5 h-5 rounded-full border flex items-center justify-center shrink-0 cursor-pointer"
+            {visibleFocuses.map((f) => {
+              const isShared = f.scope === 'bendras';
+              return (
+                <li
+                  key={f.id}
+                  className="flex items-center gap-3 p-3 rounded-xl border transition-colors"
                   style={{
-                    backgroundColor: f.done ? 'var(--accent)' : 'transparent',
-                    borderColor: f.done ? 'var(--accent)' : 'var(--border-strong)',
-                    color: 'var(--accent-contrast)',
+                    backgroundColor: f.done ? (isShared ? 'var(--shared-soft)' : 'var(--accent-soft)') : 'var(--bg-elevated)',
+                    borderColor: f.done ? 'var(--border-strong)' : 'var(--border)',
+                    borderLeftWidth: '3px',
+                    borderLeftColor: isShared ? 'var(--shared)' : 'var(--accent)',
                   }}
                 >
-                  {f.done && <Check className="w-3 h-3" />}
-                </button>
-                <span className={`flex-1 text-sm ${f.done ? 'line-through opacity-70' : ''}`}>{f.text}</span>
-                <ScopeBadge scope={f.scope} />
-                <button
-                  type="button"
-                  onClick={() => updateMonth((m) => ({ ...m, focuses: m.focuses.filter((item) => item.id !== f.id) }))}
-                  className="p-1 opacity-70 hover:opacity-100 cursor-pointer"
-                  style={{ color: 'var(--danger)' }}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </li>
-            ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateMonth((m) => ({
+                        ...m,
+                        focuses: m.focuses.map((item) => (item.id === f.id ? { ...item, done: !item.done } : item)),
+                      }))
+                    }
+                    className="w-5 h-5 rounded-full border flex items-center justify-center shrink-0 cursor-pointer"
+                    style={{
+                      backgroundColor: f.done ? (isShared ? 'var(--shared)' : 'var(--accent)') : 'transparent',
+                      borderColor: f.done ? (isShared ? 'var(--shared)' : 'var(--accent)') : 'var(--border-strong)',
+                      color: isShared ? 'var(--shared-contrast)' : 'var(--accent-contrast)',
+                    }}
+                  >
+                    {f.done && <Check className="w-3 h-3" />}
+                  </button>
+                  <span className={`flex-1 text-sm ${f.done ? 'line-through opacity-70' : ''}`}>{f.text}</span>
+                  <ScopeBadge scope={f.scope} />
+                  <button
+                    type="button"
+                    onClick={() => updateMonth((m) => ({ ...m, focuses: m.focuses.filter((item) => item.id !== f.id) }))}
+                    className="p-1 opacity-70 hover:opacity-100 cursor-pointer"
+                    style={{ color: 'var(--danger)' }}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           {visibleFocuses.length < 3 && (
             <form onSubmit={handleAddMonthFocus} className="space-y-2">

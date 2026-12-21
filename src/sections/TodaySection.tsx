@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -23,6 +23,7 @@ import {
   PersonRole,
   SleepQuality,
   TrackerSettings,
+  ViewMode,
   VisibilityScope,
 } from '../types';
 import {
@@ -32,8 +33,8 @@ import {
   isActual2027Now,
 } from '../lib/dates2027';
 import { calculateRhythmWindow, getDayRecord } from '../lib/rhythm';
-import { createId, getRoleDisplayName } from '../lib/storage';
-import { ScopeBadge, ScopeFilter, ScopeFilterTabs, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
+import { createId } from '../lib/storage';
+import { ScopeBadge, ScopeFilterTabs, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 
 const MOOD_LABELS = ['', 'Sunki', 'Prislopinta', 'Rami', 'Šviesi', 'Pakili'];
 const ENERGY_LABELS = ['', 'Išsekusi', 'Žema', 'Vidutinė', 'Gera', 'Kupina'];
@@ -46,6 +47,8 @@ const SLEEP_QUALITY_OPTIONS: { id: SleepQuality; label: string }[] = [
 interface TodaySectionProps {
   data: AppData;
   role: PersonRole;
+  viewMode: ViewMode;
+  onChangeViewMode: (m: ViewMode) => void;
   selectedDate: string;
   onChangeDate: (date: string) => void;
   onUpdateData: (updater: (prev: AppData) => AppData) => void;
@@ -91,6 +94,8 @@ function RhythmRing({ percentage, label, sublabel }: { percentage: number; label
 export function TodaySection({
   data,
   role,
+  viewMode,
+  onChangeViewMode,
   selectedDate,
   onChangeDate,
   onUpdateData,
@@ -100,12 +105,15 @@ export function TodaySection({
   const [editingFocusId, setEditingFocusId] = useState<string | null>(null);
   const [editingFocusText, setEditingFocusText] = useState('');
   const [taskInput, setTaskInput] = useState('');
-  const [taskScope, setTaskScope] = useState<VisibilityScope>('as');
-  const [taskFilter, setTaskFilter] = useState<ScopeFilter>('visi');
+  const [taskScope, setTaskScope] = useState<VisibilityScope>(viewMode === 'musu' ? 'bendras' : 'as');
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editingTaskText, setEditingTaskText] = useState('');
   const [trackerConfigOpen, setTrackerConfigOpen] = useState(false);
   const [newSupplement, setNewSupplement] = useState('');
+
+  useEffect(() => {
+    setTaskScope(viewMode === 'musu' ? 'bendras' : 'as');
+  }, [viewMode]);
 
   const defaultToday = getDefault2027Today();
   const dayRecord = getDayRecord(data, selectedDate);
@@ -116,10 +124,8 @@ export function TodaySection({
   const rhythm30 = calculateRhythmWindow(data, selectedDate, 30, role);
 
   const visibleTasks = dayRecord.tasks.filter((t) => {
-    if (t.scope === 'as' && t.owner !== role) return false;
-    if (taskFilter === 'as') return t.scope === 'as';
-    if (taskFilter === 'bendras') return t.scope === 'bendras';
-    return true;
+    if (viewMode === 'as') return t.scope === 'as' && t.owner === role;
+    return (t.scope === 'as' && t.owner === role) || t.scope === 'bendras';
   });
 
   const updatePersonLog = (updater: (prev: PersonDayLog) => PersonDayLog) => {
@@ -173,6 +179,7 @@ export function TodaySection({
         },
       };
     });
+    if (taskScope === 'bendras' && viewMode === 'as') onChangeViewMode('musu');
     setTaskInput('');
   };
 
@@ -240,8 +247,11 @@ export function TodaySection({
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <p className="text-xs uppercase tracking-[0.2em] font-semibold" style={{ color: 'var(--accent)' }}>
-            Šiandiena · {getRoleDisplayName(data, role)}
+          <p
+            className="text-xs uppercase tracking-[0.2em] font-semibold"
+            style={{ color: viewMode === 'musu' ? 'var(--shared)' : 'var(--accent)' }}
+          >
+            Šiandiena · {viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}
           </p>
           <h2 className="font-serif-display text-3xl sm:text-4xl font-semibold mt-1">
             {formatLithuanianDate(selectedDate)}
@@ -420,10 +430,12 @@ export function TodaySection({
               <div>
                 <h3 className="font-serif-display text-2xl font-semibold">Užduotys</h3>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  Asmeninės („{scopeLabels.as}“) ir „{scopeLabels.bendras}“ užduotys šiai dienai.
+                  {viewMode === 'musu'
+                    ? `Rodomos „${scopeLabels.as}“ ir papildomai „${scopeLabels.bendras}“ užduotys.`
+                    : `Rodomos tik „${scopeLabels.as}“ užduotys.`}
                 </p>
               </div>
-              <ScopeFilterTabs value={taskFilter} onChange={setTaskFilter} />
+              <ScopeFilterTabs value={viewMode} onChange={onChangeViewMode} />
             </div>
 
             <form onSubmit={handleAddTask} className="space-y-2.5">
@@ -443,45 +455,61 @@ export function TodaySection({
               </div>
             ) : (
               <ul className="space-y-2">
-                {visibleTasks.map((task) => (
-                  <li key={task.id} className="flex items-center gap-3 p-3 rounded-2xl border" style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)' }}>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleTask(task.id)}
-                      className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer"
-                      style={{ backgroundColor: task.done ? 'var(--accent)' : 'transparent', borderColor: task.done ? 'var(--accent)' : 'var(--border-strong)', color: 'var(--accent-contrast)' }}
+                {visibleTasks.map((task) => {
+                  const isShared = task.scope === 'bendras';
+                  return (
+                    <li
+                      key={task.id}
+                      className="flex items-center gap-3 p-3 rounded-2xl border"
+                      style={{
+                        backgroundColor: 'var(--surface-soft)',
+                        borderColor: 'var(--border)',
+                        borderLeftWidth: '3px',
+                        borderLeftColor: isShared ? 'var(--shared)' : 'var(--accent)',
+                      }}
                     >
-                      {task.done && <Check className="w-3.5 h-3.5" />}
-                    </button>
-                    {editingTaskId === task.id ? (
-                      <div className="flex-1 flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={editingTaskText}
-                          onChange={(e) => setEditingTaskText(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') handleSaveTaskEdit(task.id);
-                            if (e.key === 'Escape') setEditingTaskId(null);
-                          }}
-                          className="input-field !py-1 text-sm"
-                          autoFocus
-                        />
-                        <button type="button" onClick={() => handleSaveTaskEdit(task.id)} className="btn-primary !py-1 !px-2.5 text-xs">Išsaugoti</button>
-                      </div>
-                    ) : (
-                      <>
-                        <span className={`flex-1 text-sm ${task.done ? 'line-through opacity-65' : ''}`}>{task.text}</span>
-                        <ScopeBadge scope={task.scope} />
-                        <button type="button" onClick={() => { setEditingTaskId(task.id); setEditingTaskText(task.text); }} className="p-1.5 rounded-lg opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--text-muted)' }}>
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button type="button" onClick={() => handleDeleteTask(task.id)} className="p-1.5 rounded-lg opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--danger)' }}>
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    )}
-                  </li>
-                ))}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTask(task.id)}
+                        className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer"
+                        style={{
+                          backgroundColor: task.done ? (isShared ? 'var(--shared)' : 'var(--accent)') : 'transparent',
+                          borderColor: task.done ? (isShared ? 'var(--shared)' : 'var(--accent)') : 'var(--border-strong)',
+                          color: isShared ? 'var(--shared-contrast)' : 'var(--accent-contrast)',
+                        }}
+                      >
+                        {task.done && <Check className="w-3.5 h-3.5" />}
+                      </button>
+                      {editingTaskId === task.id ? (
+                        <div className="flex-1 flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={editingTaskText}
+                            onChange={(e) => setEditingTaskText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleSaveTaskEdit(task.id);
+                              if (e.key === 'Escape') setEditingTaskId(null);
+                            }}
+                            className="input-field !py-1 text-sm"
+                            autoFocus
+                          />
+                          <button type="button" onClick={() => handleSaveTaskEdit(task.id)} className="btn-primary !py-1 !px-2.5 text-xs">Išsaugoti</button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className={`flex-1 text-sm ${task.done ? 'line-through opacity-65' : ''}`}>{task.text}</span>
+                          <ScopeBadge scope={task.scope} />
+                          <button type="button" onClick={() => { setEditingTaskId(task.id); setEditingTaskText(task.text); }} className="p-1.5 rounded-lg opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--text-muted)' }}>
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button type="button" onClick={() => handleDeleteTask(task.id)} className="p-1.5 rounded-lg opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--danger)' }}>
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>

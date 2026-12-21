@@ -1,15 +1,17 @@
 import { useMemo, useState } from 'react';
 import { Activity, BookOpen, CalendarHeart, Compass, Heart, Plus, Save, Trash2, Zap } from 'lucide-react';
-import { AppData, LifeAreaId, MonthRetrospective, PersonRole, VisibilityScope } from '../types';
+import { AppData, LifeAreaId, MonthRetrospective, PersonRole, ViewMode, VisibilityScope } from '../types';
 import { formatLithuanianDate, formatShortLithuanianDate, getDefault2027Today, MONTHS_LT, parseDateKey } from '../lib/dates2027';
 import { LIFE_AREAS } from '../lib/demoData';
 import { computeMoodEnergyInsights } from '../lib/rhythm';
-import { createId, getRoleDisplayName } from '../lib/storage';
-import { ScopeBadge, ScopeSelector } from '../components/ScopeBadge';
+import { createId } from '../lib/storage';
+import { ScopeBadge, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 
 interface DiscoverySectionProps {
   data: AppData;
   role: PersonRole;
+  viewMode: ViewMode;
+  onChangeViewMode: (m: ViewMode) => void;
   referenceDate: string;
   onUpdateData: (updater: (prev: AppData) => AppData) => void;
 }
@@ -19,7 +21,8 @@ function polarToCartesian(cx: number, cy: number, radius: number, angleIndex: nu
   return { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) };
 }
 
-export function DiscoverySection({ data, role, referenceDate, onUpdateData }: DiscoverySectionProps) {
+export function DiscoverySection({ data, role, viewMode, onChangeViewMode, referenceDate, onUpdateData }: DiscoverySectionProps) {
+  const scopeLabels = useScopeLabels();
   const [activeTab, setActiveTab] = useState<'ratas' | 'izvalgos' | 'dienorastis' | 'retrospektyva'>('ratas');
   const wheelState = data.lifeWheelByPerson[role];
   const [compareSnapshotId, setCompareSnapshotId] = useState<string>(wheelState.snapshots[0]?.id ?? '');
@@ -52,7 +55,9 @@ export function DiscoverySection({ data, role, referenceDate, onUpdateData }: Di
     setCompareSnapshotId(snap.id);
   };
 
-  const visibleJournal = data.journal.filter((j) => j.scope === 'bendras' || j.owner === role).sort((a, b) => b.date.localeCompare(a.date));
+  const visibleJournal = data.journal
+    .filter((j) => (viewMode === 'as' ? j.scope === 'as' && j.owner === role : (j.scope === 'as' && j.owner === role) || j.scope === 'bendras'))
+    .sort((a, b) => b.date.localeCompare(a.date));
   const currentRetro = data.months[retroMonth].retrospectiveByPerson[role];
   const updateRetro = (field: keyof MonthRetrospective, value: string) => {
     onUpdateData((prev) => ({
@@ -68,7 +73,9 @@ export function DiscoverySection({ data, role, referenceDate, onUpdateData }: Di
   return (
     <div className="space-y-6 animate-fade-in">
       <div>
-        <p className="text-xs uppercase tracking-[0.2em] font-semibold" style={{ color: 'var(--accent)' }}>Savęs atradimas · {getRoleDisplayName(data, role)}</p>
+        <p className="text-xs uppercase tracking-[0.2em] font-semibold" style={{ color: viewMode === 'musu' ? 'var(--shared)' : 'var(--accent)' }}>
+          Savęs atradimas · {viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}
+        </p>
         <h2 className="font-serif-display text-3xl sm:text-4xl font-semibold mt-1">Vidinis kompasas ir refleksija</h2>
       </div>
 
@@ -155,6 +162,7 @@ export function DiscoverySection({ data, role, referenceDate, onUpdateData }: Di
                 e.preventDefault();
                 if (!jContent.trim()) return;
                 onUpdateData((prev) => ({ ...prev, journal: [{ id: createId('jr'), date: getDefault2027Today(), title: jTitle.trim() || 'Dienoraščio įrašas', prompt: '', content: jContent.trim(), mood: 4, scope: jScope, owner: role, updatedAt: new Date().toISOString() }, ...prev.journal] }));
+                if (jScope === 'bendras' && viewMode === 'as') onChangeViewMode('musu');
                 setJTitle(''); setJContent(''); setJournalFormOpen(false);
               }}
               className="card p-5 space-y-3"
@@ -168,21 +176,28 @@ export function DiscoverySection({ data, role, referenceDate, onUpdateData }: Di
             </form>
           )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {visibleJournal.map((entry) => (
-              <article key={entry.id} className="card p-5 space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="text-xs" style={{ color: 'var(--text-subtle)' }}>{formatLithuanianDate(entry.date)}</span>
-                    <h4 className="font-serif-display text-xl font-semibold">{entry.title}</h4>
+            {visibleJournal.map((entry) => {
+              const isShared = entry.scope === 'bendras';
+              return (
+                <article
+                  key={entry.id}
+                  className="card p-5 space-y-2"
+                  style={{ borderLeftWidth: '3px', borderLeftColor: isShared ? 'var(--shared)' : 'var(--accent)' }}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-xs" style={{ color: 'var(--text-subtle)' }}>{formatLithuanianDate(entry.date)}</span>
+                      <h4 className="font-serif-display text-xl font-semibold">{entry.title}</h4>
+                    </div>
+                    <ScopeBadge scope={entry.scope} />
                   </div>
-                  <ScopeBadge scope={entry.scope} />
-                </div>
-                <p className="text-sm whitespace-pre-line" style={{ color: 'var(--text-muted)' }}>{entry.content}</p>
-                <div className="flex justify-end pt-2">
-                  <button type="button" onClick={() => onUpdateData((prev) => ({ ...prev, journal: prev.journal.filter((j) => j.id !== entry.id) }))} className="p-1 opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--danger)' }}><Trash2 className="w-3.5 h-3.5" /></button>
-                </div>
-              </article>
-            ))}
+                  <p className="text-sm whitespace-pre-line" style={{ color: 'var(--text-muted)' }}>{entry.content}</p>
+                  <div className="flex justify-end pt-2">
+                    <button type="button" onClick={() => onUpdateData((prev) => ({ ...prev, journal: prev.journal.filter((j) => j.id !== entry.id) }))} className="p-1 opacity-70 hover:opacity-100 cursor-pointer" style={{ color: 'var(--danger)' }}><Trash2 className="w-3.5 h-3.5" /></button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </div>
       )}
