@@ -26,13 +26,21 @@ export function WeekSection({ data, role, viewMode, onChangeViewMode, selectedWe
   const [flipDirection, setFlipDirection] = useState<'next' | 'prev'>('next');
 
   useEffect(() => {
-    if (!editingItem) return;
+    if (!editingItem && addingDayIndex === null) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setEditingItem(null);
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      if (editingItem) {
+        setEditingItem(null);
+      } else if (addingDayIndex !== null) {
+        setAddingDayIndex(null);
+        setNewTitle('');
+        setNewTimeHint('');
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editingItem]);
+  }, [editingItem, addingDayIndex]);
 
   const currentWeek = getWeekByKey(selectedWeekKey);
   const weekIdx = WEEKS_2027.findIndex((w) => w.weekKey === currentWeek.weekKey);

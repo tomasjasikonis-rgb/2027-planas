@@ -154,16 +154,21 @@ export function TodayExpandedModal({
     setNewHabitScope(defaultScope);
     setNewQuoteScope(defaultScope);
     setPreviewPhoto(null);
+  }, [cardId, viewMode]);
 
+  useEffect(() => {
+    if (!cardId) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         if (previewPhoto) setPreviewPhoto(null);
         else onClose();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cardId, viewMode, onClose, previewPhoto]);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [cardId, onClose, previewPhoto]);
 
   if (!cardId) return null;
 

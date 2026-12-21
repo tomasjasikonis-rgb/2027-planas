@@ -167,16 +167,29 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
   const [inspectedDay, setInspectedDay] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!boardFullscreen && !lightboxPhoto) return;
+    if (!boardFullscreen && !lightboxPhoto && !photoFormOpen && !noteFormOpen && !inspectedDay && !selectedBoardId) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setBoardFullscreen(false);
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      if (lightboxPhoto) {
         setLightboxPhoto(null);
+      } else if (boardFullscreen) {
+        setBoardFullscreen(false);
+      } else if (photoFormOpen) {
+        setPhotoFormOpen(false);
+        setPhotoError('');
+      } else if (noteFormOpen) {
+        setNoteFormOpen(false);
+        setNoteCardText('');
+      } else if (inspectedDay) {
+        setInspectedDay(null);
+      } else if (selectedBoardId) {
+        setSelectedBoardId(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [boardFullscreen, lightboxPhoto]);
+  }, [boardFullscreen, lightboxPhoto, photoFormOpen, noteFormOpen, inspectedDay, selectedBoardId]);
 
   // Sklandus Vizijų lentos tempimas (pelė ir prisilietimas)
   const boardCanvasRef = useRef<HTMLDivElement | null>(null);

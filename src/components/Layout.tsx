@@ -81,6 +81,18 @@ export function Layout({
     }
   }, [sidebarCollapsed]);
 
+  useEffect(() => {
+    if (!confirmQuickClear) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setConfirmQuickClear(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmQuickClear]);
+
   const scopeLabels = useScopeLabels();
   const toggleSidebar = () => setSidebarCollapsed((c) => !c);
 

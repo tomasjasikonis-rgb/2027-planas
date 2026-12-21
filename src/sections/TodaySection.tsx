@@ -289,13 +289,62 @@ export function TodaySection({
   }, [viewMode]);
 
   useEffect(() => {
-    if (!visionLightbox) return;
+    const hasOpenOverlayOrForm =
+      Boolean(visionLightbox) ||
+      Boolean(editingTaskId) ||
+      Boolean(addingSlot) ||
+      focusFormOpen ||
+      habitFormOpen ||
+      visionFormOpen ||
+      quoteFormOpen ||
+      Boolean(activeReminderBanner);
+
+    if (!hasOpenOverlayOrForm || expandedCard) return;
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setVisionLightbox(null);
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      if (visionLightbox) {
+        setVisionLightbox(null);
+      } else if (editingTaskId) {
+        setEditingTaskId(null);
+        setEditDraft(null);
+      } else if (addingSlot) {
+        setAddingSlot(null);
+        setSlotTitle('');
+        setSlotReminder('');
+        setSlotPriority('normal');
+      } else if (focusFormOpen) {
+        setFocusFormOpen(false);
+        setFocusInput('');
+      } else if (habitFormOpen) {
+        setHabitFormOpen(false);
+        setHabitInput('');
+      } else if (visionFormOpen) {
+        setVisionFormOpen(false);
+        setVisionCaption('');
+        setVisionUrl('');
+      } else if (quoteFormOpen) {
+        setQuoteFormOpen(false);
+        setQuoteDraft('');
+        setQuoteAuthorDraft('');
+      } else if (activeReminderBanner) {
+        setActiveReminderBanner(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [visionLightbox]);
+  }, [
+    expandedCard,
+    visionLightbox,
+    editingTaskId,
+    addingSlot,
+    focusFormOpen,
+    habitFormOpen,
+    visionFormOpen,
+    quoteFormOpen,
+    activeReminderBanner,
+  ]);
 
   useEffect(() => {
     return () => {

@@ -132,13 +132,16 @@ export function MountainSection({ data, role, viewMode, onChangeViewMode, onUpda
   const [evScope, setEvScope] = useState<VisibilityScope>('bendras');
 
   useEffect(() => {
-    if (!eventModalOpen) return;
+    if (!eventModalOpen && !editingSummit) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setEventModalOpen(false);
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      if (eventModalOpen) setEventModalOpen(false);
+      else if (editingSummit) setEditingSummit(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [eventModalOpen]);
+  }, [eventModalOpen, editingSummit]);
 
   const activeMountain = goalMode === 'bendras' ? data.mountain.shared : data.mountain.personalByPerson[role];
   const mountainStats = getMountainStats(activeMountain);

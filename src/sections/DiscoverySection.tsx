@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Activity, BookOpen, CalendarHeart, Compass, Heart, Plus, Save, Trash2, Zap } from 'lucide-react';
 import { AppData, LifeAreaId, MonthRetrospective, PersonRole, ViewMode, VisibilityScope } from '../types';
 import { formatLithuanianDate, formatShortLithuanianDate, getDefault2027Today, MONTHS_LT, parseDateKey } from '../lib/dates2027';
@@ -32,6 +32,18 @@ export function DiscoverySection({ data, role, viewMode, onChangeViewMode, refer
   const [jContent, setJContent] = useState('');
   const [jScope, setJScope] = useState<VisibilityScope>('as');
   const [retroMonth, setRetroMonth] = useState<number>(parseDateKey(referenceDate).month);
+
+  useEffect(() => {
+    if (!journalFormOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setJournalFormOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [journalFormOpen]);
 
   const insights = useMemo(() => computeMoodEnergyInsights(data, referenceDate, role, 30), [data, referenceDate, role]);
   const avgWheelScore = (LIFE_AREAS.reduce((s, a) => s + (wheelState.current[a.id] ?? 5), 0) / LIFE_AREAS.length).toFixed(1);
