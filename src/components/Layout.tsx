@@ -10,6 +10,7 @@ import {
   Mountain,
   Settings2,
   Sun,
+  Target,
   Trash2,
   User,
   Users,
@@ -24,9 +25,9 @@ export const NAV_ITEMS: {
   id: NavSection;
   label: string;
   shortLabel: string;
-  icon: typeof Sun;
+  icon: typeof Target;
 }[] = [
-  { id: 'siandiena', label: 'Šiandiena', shortLabel: 'Šiandien', icon: Sun },
+  { id: 'siandiena', label: 'Šiandiena', shortLabel: 'Šiandien', icon: Target },
   { id: 'savaite', label: 'Savaitės planas', shortLabel: 'Savaitė', icon: Columns3 },
   { id: 'menesiai', label: 'Mėnesio vaizdai', shortLabel: 'Mėnesiai', icon: CalendarDays },
   { id: 'metai', label: 'Metų kalnas ir 365 d.', shortLabel: 'Metai', icon: Mountain },
