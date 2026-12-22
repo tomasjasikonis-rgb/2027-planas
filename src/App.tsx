@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { NavSection, ViewMode, VisibilityScope } from './types';
+import { NavSection, PersonRole, PushSubscriptionRecord, ViewMode, VisibilityScope } from './types';
 import { getDefault2027Today, getWeekKeyForDate, parseDateKey } from './lib/dates2027';
+import { removePushEndpoints, upsertPushSubscription } from './lib/pushNotifications';
 import { getScopeLabels } from './lib/storage';
 import { useAppState } from './hooks/useAppState';
 import { Layout } from './components/Layout';
@@ -239,6 +240,18 @@ export function App() {
         onClearDemoData={clearDemoData}
         onRestoreDemoData={restoreDemoData}
         onImportData={(imported) => updateData(() => ({ ...imported, isDemoData: false }))}
+        onSavePushSubscription={(targetRole: PersonRole, sub: PushSubscriptionRecord) =>
+          updateData((prev) => ({
+            ...prev,
+            pushSubscriptions: upsertPushSubscription(prev.pushSubscriptions, targetRole, sub),
+          }))
+        }
+        onRemovePushEndpoints={(targetRole: PersonRole, endpoints: string[]) =>
+          updateData((prev) => ({
+            ...prev,
+            pushSubscriptions: removePushEndpoints(prev.pushSubscriptions, targetRole, endpoints),
+          }))
+        }
       />
 
       <QuickSearchModal

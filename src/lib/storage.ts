@@ -248,6 +248,7 @@ export function loadAppData(): AppData {
               ? DEFAULT_CUSTOM_QUOTES.map((q) => ({ ...q }))
               : [],
           partnerCheersSent: parsed.partnerCheersSent ?? {},
+          pushSubscriptions: parsed.pushSubscriptions ?? {},
         } as AppData;
       }
     }

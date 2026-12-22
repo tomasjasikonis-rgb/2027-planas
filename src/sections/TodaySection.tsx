@@ -56,9 +56,17 @@ import { getDayRecord } from '../lib/rhythm';
 import { createId, getRoleDisplayName } from '../lib/storage';
 import {
   addTaskToPhoneCalendar,
-  requestBrowserNotificationPermission,
   showLocalPhoneNotification,
 } from '../lib/calendarExport';
+import {
+  getCurrentDevicePushEndpoint,
+  getPushEnvironmentInfo,
+  isWebPushConfigured,
+  removePushEndpoints,
+  sendWebPushNotification,
+  subscribeCurrentDeviceToPush,
+  upsertPushSubscription,
+} from '../lib/pushNotifications';
 import { useMobileBackClose } from '../hooks/useMobileBackClose';
 import { ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 import { MiniCalendarPopover } from '../components/MiniCalendarPopover';
@@ -288,11 +296,15 @@ export function TodaySection({
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [pingFormOpen, setPingFormOpen] = useState(false);
   const [pingDraft, setPingDraft] = useState('');
-  const [pingSentNotice, setPingSentNotice] = useState(false);
-  const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
-    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
-  );
+  const [pingSentNotice, setPingSentNotice] = useState<string | null>(null);
+  const [devicePushEndpoint, setDevicePushEndpoint] = useState<string | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushNotice, setPushNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const notifiedPingsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    void getCurrentDevicePushEndpoint().then((ep) => setDevicePushEndpoint(ep));
+  }, [pingFormOpen]);
 
   // Užduočių kūrimo ir redagavimo būsenos (be nereikalingo sukūrimo laiko – tik pavadinimas, skubumas, priminimas)
   const [addingSlot, setAddingSlot] = useState<TimeSlotId | null>(null);
@@ -567,6 +579,9 @@ export function TodaySection({
   const handleSendPartnerPing = (rawText: string) => {
     const text = rawText.trim();
     if (!text) return;
+    const myName = getRoleDisplayName(data, role);
+    const partnerSubs = data.pushSubscriptions?.[otherRole] ?? [];
+
     onUpdateData((prev) => ({
       ...prev,
       partnerPings: [
@@ -582,8 +597,45 @@ export function TodaySection({
     }));
     setPingDraft('');
     setPingFormOpen(false);
-    setPingSentNotice(true);
-    window.setTimeout(() => setPingSentNotice(false), 2600);
+    setPingSentNotice(partnerSubs.length > 0 ? 'Išsiųsta į telefoną!' : 'Išsiųsta!');
+    window.setTimeout(() => setPingSentNotice(null), 3200);
+
+    if (partnerSubs.length > 0) {
+      void sendWebPushNotification({
+        subscriptions: partnerSubs,
+        title: `${myName} · Aiškumo Metai`,
+        body: text,
+        url: '/',
+        tag: 'partner-ping',
+      }).then((res) => {
+        if (res.expiredEndpoints.length > 0) {
+          onUpdateData((prev) => ({
+            ...prev,
+            pushSubscriptions: removePushEndpoints(prev.pushSubscriptions, otherRole, res.expiredEndpoints),
+          }));
+        }
+      });
+    }
+  };
+
+  const handleEnableDevicePush = async () => {
+    setPushBusy(true);
+    setPushNotice(null);
+    const res = await subscribeCurrentDeviceToPush();
+    setPushBusy(false);
+    if (res.ok) {
+      setDevicePushEndpoint(res.subscription.endpoint);
+      onUpdateData((prev) => ({
+        ...prev,
+        pushSubscriptions: upsertPushSubscription(prev.pushSubscriptions, role, res.subscription),
+      }));
+      setPushNotice({
+        type: 'ok',
+        text: `Tikri Push pranešimai įjungti (${res.subscription.deviceLabel})!`,
+      });
+    } else {
+      setPushNotice({ type: 'err', text: res.error });
+    }
   };
 
   const handleMarkPingSeen = (pingId: string) => {
@@ -1156,12 +1208,23 @@ export function TodaySection({
             </span>
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
                 onUpdateData((prev) => ({
                   ...prev,
                   partnerCheersSent: { ...(prev.partnerCheersSent ?? {}), [selectedDate]: true },
-                }))
-              }
+                }));
+                const partnerSubs = data.pushSubscriptions?.[otherRole] ?? [];
+                if (partnerSubs.length > 0) {
+                  const myName = getRoleDisplayName(data, role);
+                  void sendWebPushNotification({
+                    subscriptions: partnerSubs,
+                    title: `${myName} siunčia palaikymą ❤️`,
+                    body: 'Puikus šiandienos progresas!',
+                    url: '/',
+                    tag: 'partner-cheer',
+                  });
+                }
+              }}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-semibold cursor-pointer transition-all hover:brightness-110"
               style={{
                 backgroundColor: cheerSent ? 'var(--rest-soft)' : 'var(--shared-soft)',
@@ -1204,7 +1267,7 @@ export function TodaySection({
               title={`Nusiųsti greitą pranešimą (${partnerName})`}
             >
               <BellRing className="w-3 h-3" style={{ color: pingSentNotice ? 'var(--rest)' : 'var(--shared)' }} />
-              {pingSentNotice ? 'Išsiųsta!' : `Priminimas: ${partnerName}`}
+              {pingSentNotice ?? `Priminimas: ${partnerName}`}
             </button>
           </div>
           <h2 className="font-sans text-2xl sm:text-[30px] font-extrabold tracking-[-0.025em] leading-tight mt-1">
@@ -1257,71 +1320,104 @@ export function TodaySection({
       </div>
 
       {/* Greitas pranešimo / priminimo siuntimas partneriui */}
-      {pingFormOpen && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSendPartnerPing(pingDraft);
-          }}
-          className="card p-4 space-y-3 animate-fade-in"
-          style={{ borderColor: 'var(--shared)' }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--shared)' }}>
-              <BellRing className="w-3.5 h-3.5" />
-              Nusiųsti pranešimą · {partnerName}
-            </span>
-            <div className="flex items-center gap-2">
-              {notifPerm === 'default' && (
+      {pingFormOpen && (() => {
+        const mySubs = data.pushSubscriptions?.[role] ?? [];
+        const partnerSubs = data.pushSubscriptions?.[otherRole] ?? [];
+        const thisDeviceRegistered = Boolean(
+          devicePushEndpoint && mySubs.some((s) => s.endpoint === devicePushEndpoint)
+        );
+        const pushEnv = getPushEnvironmentInfo();
+        const pushConfigured = isWebPushConfigured();
+        return (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSendPartnerPing(pingDraft);
+            }}
+            className="card p-4 space-y-3 animate-fade-in"
+            style={{ borderColor: 'var(--shared)' }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--shared)' }}>
+                  <BellRing className="w-3.5 h-3.5" />
+                  Nusiųsti pranešimą · {partnerName}
+                </span>
+                <span
+                  className="text-[11px] font-medium px-2 py-0.5 rounded-full"
+                  style={{
+                    backgroundColor: partnerSubs.length > 0 ? 'var(--rest-soft)' : 'var(--surface-soft)',
+                    color: partnerSubs.length > 0 ? 'var(--rest)' : 'var(--text-muted)',
+                  }}
+                >
+                  {partnerSubs.length > 0
+                    ? `Push aktyvus (${partnerSubs.map((s) => s.deviceLabel).join(', ')})`
+                    : `${partnerName} dar neįjungė Push`}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {pushConfigured && !thisDeviceRegistered && (
+                  <button
+                    type="button"
+                    disabled={pushBusy}
+                    onClick={() => void handleEnableDevicePush()}
+                    className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer"
+                    style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+                  >
+                    {pushBusy ? 'Jungiama...' : 'Įjungti Push šiame įrenginyje'}
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={async () => setNotifPerm(await requestBrowserNotificationPermission())}
-                  className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer"
-                  style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+                  onClick={() => setPingFormOpen(false)}
+                  className="p-1 rounded-lg cursor-pointer"
+                  style={{ color: 'var(--text-muted)' }}
+                  aria-label="Uždaryti"
                 >
-                  Įjungti garso pranešimus
+                  <X className="w-4 h-4" />
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setPingFormOpen(false)}
-                className="p-1 rounded-lg cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
-                aria-label="Uždaryti"
-              >
-                <X className="w-4 h-4" />
+              </div>
+            </div>
+            {pushEnv.isIOS && !pushEnv.isStandalone && !thisDeviceRegistered && (
+              <p className="text-xs" style={{ color: 'var(--accent)' }}>
+                iPhone telefone tikriems Push pranešimams atidarykite programėlę per pradinio ekrano piktogramą (Safari → Dalintis → Pridėti prie pradinio ekrano).
+              </p>
+            )}
+            {pushNotice && (
+              <p className="text-xs font-medium" style={{ color: pushNotice.type === 'ok' ? 'var(--rest)' : 'var(--danger)' }}>
+                {pushNotice.text}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-1.5">
+              {['Siunčiu palaikymą ❤️', 'Paskambink, kai galėsi 📞', 'Nepamiršk pirkinių 🛒', 'Grįžtu po 15 min. 🚗'].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => handleSendPartnerPing(preset)}
+                  className="px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--surface-hover)] active:scale-95"
+                  style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={pingDraft}
+                onChange={(e) => setPingDraft(e.target.value)}
+                placeholder={`Parašykite trumpą priminimą (${partnerName})...`}
+                className="input-field flex-1 text-sm"
+                autoFocus
+              />
+              <button type="submit" disabled={!pingDraft.trim()} className="btn-primary shrink-0">
+                <Send className="w-3.5 h-3.5" />
+                Siųsti
               </button>
             </div>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {['Siunčiu palaikymą ❤️', 'Paskambink, kai galėsi 📞', 'Nepamiršk pirkinių 🛒', 'Grįžtu po 15 min. 🚗'].map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => handleSendPartnerPing(preset)}
-                className="px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--surface-hover)] active:scale-95"
-                style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)', color: 'var(--text)' }}
-              >
-                {preset}
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={pingDraft}
-              onChange={(e) => setPingDraft(e.target.value)}
-              placeholder={`Parašykite trumpą priminimą (${partnerName})...`}
-              className="input-field flex-1 text-sm"
-              autoFocus
-            />
-            <button type="submit" disabled={!pingDraft.trim()} className="btn-primary shrink-0">
-              <Send className="w-3.5 h-3.5" />
-              Siųsti
-            </button>
-          </div>
-        </form>
-      )}
+          </form>
+        );
+      })()}
 
       {/* 3 STULPELIŲ „ŠIANDIENA“ DARBALAUKIS (visos antraštės apibrauktos -> atveria 85% langą, + sutraukimas su –) */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.34fr)_minmax(0,1.05fr)_minmax(0,1.11fr)] gap-5 items-start">

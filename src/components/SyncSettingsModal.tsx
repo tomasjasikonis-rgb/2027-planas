@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Bell,
+  BellOff,
   Check,
   Cloud,
   CloudOff,
@@ -10,6 +12,7 @@ import {
   Palette,
   RefreshCw,
   RotateCcw,
+  Send,
   Sparkles,
   Sun,
   Trash2,
@@ -18,9 +21,17 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { AppData, ColorMode, PersonRole, SyncStatus, ThemeId, VisibilityScope } from '../types';
+import { AppData, ColorMode, PersonRole, PushSubscriptionRecord, SyncStatus, ThemeId, VisibilityScope } from '../types';
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../lib/firebase';
-import { getScopeLabels, THEMES } from '../lib/storage';
+import {
+  getCurrentDevicePushEndpoint,
+  getPushEnvironmentInfo,
+  isWebPushConfigured,
+  sendWebPushNotification,
+  subscribeCurrentDeviceToPush,
+  unsubscribeCurrentDeviceFromPush,
+} from '../lib/pushNotifications';
+import { getRoleDisplayName, getScopeLabels, THEMES } from '../lib/storage';
 import { useMobileBackClose } from '../hooks/useMobileBackClose';
 
 interface SyncSettingsModalProps {
@@ -45,6 +56,8 @@ interface SyncSettingsModalProps {
   onClearDemoData: () => void;
   onRestoreDemoData: () => void;
   onImportData: (imported: AppData) => void;
+  onSavePushSubscription: (targetRole: PersonRole, sub: PushSubscriptionRecord) => void;
+  onRemovePushEndpoints: (targetRole: PersonRole, endpoints: string[]) => void;
 }
 
 export function SyncSettingsModal({
@@ -69,6 +82,8 @@ export function SyncSettingsModal({
   onClearDemoData,
   onRestoreDemoData,
   onImportData,
+  onSavePushSubscription,
+  onRemovePushEndpoints,
 }: SyncSettingsModalProps) {
   const [roomInput, setRoomInput] = useState(roomCode);
   const [copied, setCopied] = useState(false);
@@ -76,6 +91,9 @@ export function SyncSettingsModal({
   const [confirmClear, setConfirmClear] = useState(false);
   const [pendingImport, setPendingImport] = useState<{ data: AppData; summary: string } | null>(null);
   const [importFeedback, setImportFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [devicePushEndpoint, setDevicePushEndpoint] = useState<string | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useMobileBackClose(open, () => {
@@ -100,6 +118,8 @@ export function SyncSettingsModal({
     setConfirmClear(false);
     setPendingImport(null);
     setImportFeedback(null);
+    setPushFeedback(null);
+    void getCurrentDevicePushEndpoint().then((ep) => setDevicePushEndpoint(ep));
   }, [open, data, roomCode]);
 
   useEffect(() => {
@@ -395,6 +415,164 @@ export function SyncSettingsModal({
               </div>
             )}
             {syncMessage && <p className="text-xs" style={{ color: syncStatus === 'error' ? 'var(--danger)' : 'var(--text-muted)' }}>{syncMessage}</p>}
+
+            {/* Tikri telefono / naršyklės Push pranešimai */}
+            {(() => {
+              const pushEnv = getPushEnvironmentInfo();
+              const pushConfigured = isWebPushConfigured();
+              const mySubs = data.pushSubscriptions?.[role] ?? [];
+              const otherRole: PersonRole = role === 'as' ? 'partneris' : 'as';
+              const partnerSubs = data.pushSubscriptions?.[otherRole] ?? [];
+              const partnerDisplay = getRoleDisplayName(data, otherRole);
+              const myDisplay = getRoleDisplayName(data, role);
+              const thisDeviceRegistered = Boolean(
+                devicePushEndpoint && mySubs.some((s) => s.endpoint === devicePushEndpoint)
+              );
+
+              const handleEnablePush = async () => {
+                setPushBusy(true);
+                setPushFeedback(null);
+                const res = await subscribeCurrentDeviceToPush();
+                setPushBusy(false);
+                if (res.ok) {
+                  setDevicePushEndpoint(res.subscription.endpoint);
+                  onSavePushSubscription(role, res.subscription);
+                  setPushFeedback({
+                    type: 'ok',
+                    text: `Push pranešimai įjungti (${res.subscription.deviceLabel}) – dabar gausite pranešimus net užrakintame ekrane!`,
+                  });
+                } else {
+                  setPushFeedback({ type: 'err', text: res.error });
+                }
+              };
+
+              const handleDisablePush = async () => {
+                setPushBusy(true);
+                setPushFeedback(null);
+                const endpoint = (await unsubscribeCurrentDeviceFromPush()) ?? devicePushEndpoint;
+                setPushBusy(false);
+                setDevicePushEndpoint(null);
+                if (endpoint) {
+                  onRemovePushEndpoints(role, [endpoint]);
+                }
+                setPushFeedback({ type: 'ok', text: 'Push pranešimai šiame įrenginyje išjungti.' });
+              };
+
+              const handleTestPushSelf = async () => {
+                const targetSubs = devicePushEndpoint
+                  ? mySubs.filter((s) => s.endpoint === devicePushEndpoint)
+                  : mySubs;
+                if (!targetSubs.length) return;
+                setPushBusy(true);
+                setPushFeedback(null);
+                const res = await sendWebPushNotification({
+                  subscriptions: targetSubs,
+                  title: 'Aiškumo Metai 2027 · Testas',
+                  body: `Puiku, ${myDisplay}! Tikri Push pranešimai šiame įrenginyje veikia.`,
+                  url: '/',
+                  tag: 'push-self-test',
+                });
+                setPushBusy(false);
+                if (res.expiredEndpoints.length) {
+                  onRemovePushEndpoints(role, res.expiredEndpoints);
+                }
+                if (res.ok) {
+                  setPushFeedback({ type: 'ok', text: 'Bandomasis pranešimas išsiųstas! Patikrinkite pranešimų juostą.' });
+                } else {
+                  setPushFeedback({ type: 'err', text: res.error ?? 'Nepavyko išsiųsti bandomojo pranešimo.' });
+                }
+              };
+
+              return (
+                <div
+                  className="p-3.5 rounded-2xl border space-y-2.5"
+                  style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)' }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                      {thisDeviceRegistered ? (
+                        <Bell className="w-3.5 h-3.5" style={{ color: 'var(--rest)' }} />
+                      ) : (
+                        <BellOff className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
+                      )}
+                      Tikri telefono pranešimai (Push)
+                    </span>
+                    <span
+                      className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
+                      style={{
+                        backgroundColor: thisDeviceRegistered ? 'var(--rest-soft)' : 'var(--bg-elevated)',
+                        color: thisDeviceRegistered ? 'var(--rest)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {thisDeviceRegistered ? 'Įjungta šiame įrenginyje' : 'Neįjungta'}
+                    </span>
+                  </div>
+
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                    {partnerSubs.length > 0 ? (
+                      <>
+                        <strong style={{ color: 'var(--text)' }}>{partnerDisplay}</strong> pasiekiamas (-a) per Push ({partnerSubs.map((s) => s.deviceLabel).join(', ')}).
+                      </>
+                    ) : (
+                      <>
+                        <strong style={{ color: 'var(--text)' }}>{partnerDisplay}</strong> dar neįjungė Push savo įrenginyje – paprašykite jo (-s) paspausti šį mygtuką savo telefone.
+                      </>
+                    )}
+                  </p>
+
+                  {pushEnv.isIOS && !pushEnv.isStandalone && (
+                    <p className="text-xs leading-relaxed" style={{ color: 'var(--accent)' }}>
+                      iPhone telefone atidarykite programėlę per pradinio ekrano piktogramą (Safari → Dalintis → Pridėti prie pradinio ekrano), kad veiktų Push pranešimai.
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!thisDeviceRegistered ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleEnablePush()}
+                        disabled={pushBusy || !pushConfigured}
+                        className="btn-primary !py-1.5 !px-3 !text-xs"
+                      >
+                        <Bell className="w-3.5 h-3.5" />
+                        {pushBusy ? 'Jungiama...' : 'Įjungti Push šiame įrenginyje'}
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleTestPushSelf()}
+                          disabled={pushBusy}
+                          className="btn-ghost !py-1.5 !px-3 !text-xs"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          {pushBusy ? 'Siunčiama...' : 'Bandomasis pranešimas'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDisablePush()}
+                          disabled={pushBusy}
+                          className="btn-ghost !py-1.5 !px-3 !text-xs"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <BellOff className="w-3.5 h-3.5" />
+                          Išjungti
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  {pushFeedback && (
+                    <p
+                      className="text-xs font-medium"
+                      style={{ color: pushFeedback.type === 'ok' ? 'var(--rest)' : 'var(--danger)' }}
+                    >
+                      {pushFeedback.text}
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
           </section>
 
           <section className="space-y-3.5 pt-4 border-t" style={{ borderColor: 'var(--border)' }}>

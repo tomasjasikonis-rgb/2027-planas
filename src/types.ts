@@ -244,6 +244,16 @@ export interface PartnerPing {
   seenAt?: string;
 }
 
+export interface PushSubscriptionRecord {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  deviceLabel: string;
+  updatedAt: string;
+}
+
 export interface AppData {
   version: number;
   isDemoData: boolean;
@@ -272,6 +282,7 @@ export interface AppData {
   customQuotes?: DailyQuote[];
   partnerCheersSent?: Record<string, boolean>;
   partnerPings?: PartnerPing[];
+  pushSubscriptions?: Partial<Record<PersonRole, PushSubscriptionRecord[]>>;
 }
 
 export type SyncStatus = 'local' | 'connecting' | 'synced' | 'offline' | 'error';
