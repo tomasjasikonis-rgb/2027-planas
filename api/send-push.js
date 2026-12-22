@@ -99,7 +99,8 @@ export default async function handler(req, res) {
       ? rawUrl
       : '/';
 
-  const payload = JSON.stringify({ title, body: message, url: safeUrl, tag });
+  const urgent = Boolean(body.urgent);
+  const payload = JSON.stringify({ title, body: message, url: safeUrl, tag, urgent });
 
   const results = await Promise.allSettled(
     validSubs.map((sub) =>

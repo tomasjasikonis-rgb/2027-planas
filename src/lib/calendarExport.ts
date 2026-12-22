@@ -106,10 +106,16 @@ export async function requestBrowserNotificationPermission(): Promise<Notificati
   }
 }
 
-export function showLocalPhoneNotification(title: string, body: string) {
+export function showLocalPhoneNotification(
+  title: string,
+  body: string,
+  options?: { urgent?: boolean; tag?: string }
+) {
+  const isUrgent = Boolean(options?.urgent);
+  const vibratePattern = isUrgent ? [450, 120, 450, 120, 450, 120, 600] : [260, 100, 260, 100, 340];
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
     try {
-      navigator.vibrate([120, 60, 120]);
+      navigator.vibrate(vibratePattern);
     } catch {
       // ignore
     }
@@ -117,18 +123,25 @@ export function showLocalPhoneNotification(title: string, body: string) {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
 
+  const tag = options?.tag || `aiskumas-${Date.now()}`;
+  const notifOpts: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = {
+    body,
+    icon: '/pwa-192x192.png',
+    badge: '/pwa-192x192.png',
+    tag,
+    renotify: true,
+    requireInteraction: true,
+    silent: false,
+    vibrate: vibratePattern,
+  };
+
   try {
     if ('serviceWorker' in navigator) {
       void navigator.serviceWorker.ready.then((reg) => {
-        reg.showNotification(title, {
-          body,
-          icon: '/pwa-192x192.png',
-          badge: '/pwa-192x192.png',
-          tag: `aiskumas-${Date.now()}`,
-        });
+        reg.showNotification(title, notifOpts);
       });
     } else {
-      new Notification(title, { body, icon: '/pwa-192x192.png' });
+      new Notification(title, { body, icon: '/pwa-192x192.png', tag });
     }
   } catch {
     // ignore

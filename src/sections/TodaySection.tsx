@@ -240,23 +240,38 @@ function compressVisionImage(file: File): Promise<string> {
   });
 }
 
-function playGentleChime() {
+function playGentleChime(urgent = false) {
   try {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.18);
-    gain.gain.setValueAtTime(0.001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.11, ctx.currentTime + 0.04);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.48);
+    const notes = urgent
+      ? [
+          { freq: 783.99, start: 0, dur: 0.22 },
+          { freq: 1046.5, start: 0.2, dur: 0.26 },
+          { freq: 1318.5, start: 0.42, dur: 0.34 },
+          { freq: 783.99, start: 0.9, dur: 0.22 },
+          { freq: 1046.5, start: 1.1, dur: 0.26 },
+          { freq: 1318.5, start: 1.32, dur: 0.42 },
+        ]
+      : [
+          { freq: 587.33, start: 0, dur: 0.22 },
+          { freq: 880, start: 0.18, dur: 0.36 },
+        ];
+    const peakGain = urgent ? 0.34 : 0.18;
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = urgent ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(n.freq, ctx.currentTime + n.start);
+      gain.gain.setValueAtTime(0.001, ctx.currentTime + n.start);
+      gain.gain.exponentialRampToValueAtTime(peakGain, ctx.currentTime + n.start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + n.start + n.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + n.start);
+      osc.stop(ctx.currentTime + n.start + n.dur + 0.04);
+    }
   } catch {
     // ignore audio autoplay restrictions
   }
@@ -722,28 +737,34 @@ export function TodaySection({
     };
   }, []);
 
-  // Tikriname priminimų laikrodį kas 20 sek.
+  // Tikriname TIKROS šiandienos priminimų laikrodį kas 10 sek. (tik mano asmeninėms + bendroms Mūsų užduotims)
   useEffect(() => {
     const checkReminders = () => {
       const now = new Date();
+      const realTodayKey = getDefault2027Today();
       const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      for (const t of dayRecord.tasks) {
-        if (!t.done && t.reminderTime === hhmm) {
-          const fireKey = `${selectedDate}-${t.id}-${hhmm}`;
+      const todayTasks = data.days[realTodayKey]?.tasks ?? [];
+      for (const t of todayTasks) {
+        const isMineOrShared = t.scope === 'bendras' || (t.scope === 'as' && t.owner === role);
+        if (!t.done && isMineOrShared && t.reminderTime === hhmm) {
+          const fireKey = `${realTodayKey}-${t.id}-${hhmm}`;
           if (!firedRemindersRef.current.has(fireKey)) {
             firedRemindersRef.current.add(fireKey);
             setActiveReminderBanner({ id: t.id, text: t.text, time: hhmm });
-            playGentleChime();
-            showLocalPhoneNotification(`Priminimas ${hhmm}`, t.text);
+            playGentleChime(true);
+            showLocalPhoneNotification(`⏰ Priminimas · ${hhmm}`, t.text, {
+              urgent: true,
+              tag: `task-rem-${realTodayKey}-${t.id}-${hhmm}`,
+            });
             break;
           }
         }
       }
     };
     checkReminders();
-    const timer = window.setInterval(checkReminders, 20000);
+    const timer = window.setInterval(checkReminders, 10000);
     return () => window.clearInterval(timer);
-  }, [dayRecord.tasks, selectedDate]);
+  }, [data.days, role]);
 
   const showUndoToast = (message: string, restore: () => void) => {
     if (undoIntervalRef.current) window.clearInterval(undoIntervalRef.current);

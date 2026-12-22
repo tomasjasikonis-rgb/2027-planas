@@ -54,6 +54,7 @@ interface PushPayload {
   body?: string;
   url?: string;
   tag?: string;
+  urgent?: boolean;
 }
 
 self.addEventListener('push', (event: PushEvent) => {
@@ -70,6 +71,7 @@ self.addEventListener('push', (event: PushEvent) => {
   const body = payload.body?.trim() || 'Naujas pranešimas iš partnerio';
   const url = payload.url?.trim() || '/';
   const tag = payload.tag?.trim() || 'aiskumo-metai-ping';
+  const isUrgent = Boolean(payload.urgent);
 
   const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = {
     body,
@@ -77,7 +79,9 @@ self.addEventListener('push', (event: PushEvent) => {
     badge: '/pwa-192x192.png',
     tag,
     renotify: true,
-    vibrate: [140, 60, 140],
+    requireInteraction: true,
+    silent: false,
+    vibrate: isUrgent ? [450, 120, 450, 120, 450, 120, 600] : [260, 100, 260, 100, 340],
     data: { url },
   };
 
