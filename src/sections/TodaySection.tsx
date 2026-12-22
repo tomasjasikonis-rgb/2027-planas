@@ -1207,7 +1207,7 @@ export function TodaySection({
               {pingSentNotice ? 'Išsiųsta!' : `Priminimas: ${partnerName}`}
             </button>
           </div>
-          <h2 className="font-serif-display text-3xl sm:text-4xl font-semibold leading-tight mt-0.5">
+          <h2 className="font-sans text-2xl sm:text-[30px] font-extrabold tracking-[-0.025em] leading-tight mt-1">
             {formatLithuanianDate(selectedDate)}
           </h2>
         </div>

@@ -135,7 +135,7 @@ export function ListsSection({ data, role, viewMode, onChangeViewMode, onUpdateD
           <p className="text-xs uppercase tracking-[0.2em] font-semibold" style={{ color: viewMode === 'musu' ? 'var(--shared)' : 'var(--accent)' }}>
             Kasdienė tvarka · {viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}
           </p>
-          <h2 className="font-serif-display text-3xl sm:text-4xl font-semibold mt-1">Mūsų sąrašai ir užrašai</h2>
+          <h2 className="font-sans text-2xl sm:text-3xl font-extrabold tracking-[-0.025em] mt-1">Mūsų sąrašai ir užrašai</h2>
         </div>
         <ScopeFilterTabs value={viewMode} onChange={onChangeViewMode} />
       </div>

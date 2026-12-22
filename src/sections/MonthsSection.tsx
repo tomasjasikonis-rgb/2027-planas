@@ -686,7 +686,7 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
               </button>
               <h2
                 key={`month-title-${selectedYear}-${selectedMonth}`}
-                className="font-serif-display text-4xl sm:text-5xl font-semibold leading-none w-[195px] sm:w-[240px] text-center whitespace-nowrap shrink-0 animate-fade-in"
+                className="font-sans text-2xl sm:text-4xl font-extrabold tracking-[-0.025em] leading-none w-[195px] sm:w-[240px] text-center whitespace-nowrap shrink-0 animate-fade-in"
               >
                 {MONTHS_LT[selectedMonth - 1]}
               </h2>

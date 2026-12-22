@@ -124,7 +124,7 @@ export function MiniCalendarPopover({ selectedDate, onSelectDate, data }: MiniCa
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
-            <span className="font-serif-display text-lg font-semibold">
+            <span className="font-sans text-base font-bold tracking-[-0.015em]">
               {MONTHS_LT[viewMonth - 1]} {viewYear}
             </span>
             <button

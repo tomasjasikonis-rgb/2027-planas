@@ -91,7 +91,7 @@ export function DiscoverySection({ data, role, viewMode, onChangeViewMode, refer
         <p className="text-xs uppercase tracking-[0.2em] font-semibold" style={{ color: viewMode === 'musu' ? 'var(--shared)' : 'var(--accent)' }}>
           Savęs atradimas · {viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}
         </p>
-        <h2 className="font-serif-display text-3xl sm:text-4xl font-semibold mt-1">Vidinis kompasas ir refleksija</h2>
+        <h2 className="font-sans text-2xl sm:text-3xl font-extrabold tracking-[-0.025em] mt-1">Vidinis kompasas ir refleksija</h2>
       </div>
 
       <div className="flex flex-wrap gap-2">

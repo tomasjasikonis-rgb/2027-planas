@@ -158,7 +158,7 @@ export function Layout({
               tabIndex={sidebarCollapsed ? -1 : 0}
               title="Sutraukti meniu"
             >
-              <h1 className="font-serif-display text-2xl font-semibold leading-none flex items-baseline gap-0.5">
+              <h1 className="font-sans text-[20px] font-extrabold tracking-[-0.02em] leading-none flex items-baseline gap-0.5">
                 Aiškumo Metai
                 <span
                   className="w-1.5 h-1.5 rounded-full inline-block shrink-0"
