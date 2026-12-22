@@ -57,10 +57,7 @@ import {
 } from '../lib/dates2027';
 import { getDayRecord } from '../lib/rhythm';
 import { createId, getRoleDisplayName } from '../lib/storage';
-import {
-  addTaskToPhoneCalendar,
-  showLocalPhoneNotification,
-} from '../lib/calendarExport';
+import { showLocalPhoneNotification } from '../lib/calendarExport';
 import {
   getCurrentDevicePushEndpoint,
   getPushEnvironmentInfo,
@@ -1889,23 +1886,6 @@ export function TodaySection({
                                       </select>
                                     </label>
                                   </div>
-                                  {editDraft.reminderTime && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        addTaskToPhoneCalendar({
-                                          title: editDraft.text.trim() || task.text,
-                                          dateKey: selectedDate,
-                                          timeHHMM: editDraft.reminderTime,
-                                        })
-                                      }
-                                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors hover:bg-[var(--surface-hover)] active:scale-[0.99]"
-                                      style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)', color: 'var(--accent)' }}
-                                    >
-                                      <CalendarPlus className="w-3.5 h-3.5" />
-                                      Įkelti priminimą į telefono kalendorių ({editDraft.reminderTime})
-                                    </button>
-                                  )}
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="inline-flex items-center gap-1">
                                       {(
@@ -2048,34 +2028,16 @@ export function TodaySection({
                                 {/* Dešinės pusės veiksmai: priminimas + skubumas/būsena + pieštukas – viskas gražiai telpa viduje */}
                                 <div className="flex items-center gap-1.5 shrink-0 ml-auto mt-0.5">
                                   {task.reminderTime && (
-                                    <div className="inline-flex items-center gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => startEditTask(task)}
-                                        className="inline-flex items-center gap-1 text-[11px] sm:text-[10.5px] tabular-nums cursor-pointer opacity-85 hover:opacity-100"
-                                        style={{ color: 'var(--text-muted)' }}
-                                        title={`Priminimas ${task.reminderTime} · Keisti`}
-                                      >
-                                        <Bell className="w-3 h-3" />
-                                        <span>{task.reminderTime}</span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          addTaskToPhoneCalendar({
-                                            title: task.text,
-                                            dateKey: selectedDate,
-                                            timeHHMM: task.reminderTime!,
-                                          })
-                                        }
-                                        className="p-1 rounded-md cursor-pointer opacity-80 hover:opacity-100 hover:bg-[var(--accent-soft)] transition-colors"
-                                        style={{ color: 'var(--accent)' }}
-                                        title="Pridėti priminimą į telefono kalendorių (su garsiniu perspėjimu)"
-                                        aria-label="Pridėti į telefono kalendorių"
-                                      >
-                                        <CalendarPlus className="w-3.5 h-3.5" />
-                                      </button>
-                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => startEditTask(task)}
+                                      className="inline-flex items-center gap-1 text-[11px] sm:text-[10.5px] tabular-nums cursor-pointer opacity-85 hover:opacity-100"
+                                      style={{ color: 'var(--text-muted)' }}
+                                      title={`Priminimas ${task.reminderTime} · Keisti`}
+                                    >
+                                      <Bell className="w-3 h-3" />
+                                      <span>{task.reminderTime}</span>
+                                    </button>
                                   )}
 
                                   {task.done ? (
@@ -2235,23 +2197,6 @@ export function TodaySection({
                                   />
                                 </label>
                               </div>
-                              {slotReminder && slotTitle.trim() && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    addTaskToPhoneCalendar({
-                                      title: slotTitle.trim(),
-                                      dateKey: selectedDate,
-                                      timeHHMM: slotReminder,
-                                    })
-                                  }
-                                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors hover:bg-[var(--surface-hover)] active:scale-[0.99]"
-                                  style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)', color: 'var(--accent)' }}
-                                >
-                                  <CalendarPlus className="w-3.5 h-3.5" />
-                                  Įkelti priminimą į telefono kalendorių ({slotReminder})
-                                </button>
-                              )}
                               <div className="flex items-center justify-between gap-2">
                                 <ScopeSelector value={slotScope} onChange={setSlotScope} compact />
                                 <div className="flex items-center gap-1.5">
