@@ -557,7 +557,7 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
                 }}
               >
                 {photo.isNoteCard || !photo.imageUrl ? (
-                  <div className="p-4 sm:p-5 text-center font-serif-display text-lg sm:text-xl italic leading-snug">
+                  <div className="p-4 sm:p-5 text-center font-sans not-italic text-base sm:text-[17px] font-semibold leading-relaxed">
                     „{photo.caption}“
                   </div>
                 ) : (
@@ -1171,7 +1171,7 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
                   style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)' }}
                 >
                   {photo.isNoteCard || !photo.imageUrl ? (
-                    <div className="aspect-[3/2] p-5 flex items-center justify-center text-center font-serif-display text-xl italic">
+                    <div className="aspect-[3/2] p-5 flex items-center justify-center text-center font-sans not-italic text-base font-semibold leading-relaxed">
                       „{photo.caption}“
                     </div>
                   ) : (

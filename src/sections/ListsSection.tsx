@@ -146,6 +146,7 @@ export function ListsSection({ data, role, viewMode, onChangeViewMode, onUpdateD
           const active = category === cat.id;
           const count = data.lists.filter((l) => {
             if (l.category !== cat.id) return false;
+            if (cat.id !== 'pastabos' && l.done) return false;
             return viewMode === 'as' ? l.scope === 'as' && l.owner === role : (l.scope === 'as' && l.owner === role) || l.scope === 'bendras';
           }).length;
           return (

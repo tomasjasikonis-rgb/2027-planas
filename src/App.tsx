@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { NavSection, ViewMode } from './types';
+import { useEffect, useMemo, useState } from 'react';
+import { NavSection, ViewMode, VisibilityScope } from './types';
 import { getDefault2027Today, getWeekKeyForDate, parseDateKey } from './lib/dates2027';
 import { getScopeLabels } from './lib/storage';
 import { useAppState } from './hooks/useAppState';
@@ -91,6 +91,40 @@ export function App() {
 
   const scopeLabels = getScopeLabels(data);
 
+  const navCounts = useMemo<Record<NavSection, number>>(() => {
+    const isAllowed = (scope: VisibilityScope, owner: 'as' | 'partneris') =>
+      viewMode === 'as' ? scope === 'as' && owner === role : (scope === 'as' && owner === role) || scope === 'bendras';
+
+    const todayTasks = data.days[selectedDate]?.tasks ?? [];
+    const siandiena = todayTasks.filter((t) => !t.done && isAllowed(t.scope, t.owner)).length;
+
+    const savaite = data.weeklyItems.filter(
+      (item) => item.weekKey === selectedWeekKey && !item.done && isAllowed(item.scope, item.owner)
+    ).length;
+
+    const monthFocuses = data.months[selectedMonth]?.focuses ?? [];
+    const menesiai = monthFocuses.filter((f) => !f.done && isAllowed(f.scope, f.owner)).length;
+
+    const activeMountain = viewMode === 'musu' ? data.mountain.shared : data.mountain.personalByPerson[role];
+    const metai = activeMountain.camps.reduce(
+      (sum, camp) => sum + camp.milestones.filter((m) => !m.done).length,
+      0
+    );
+
+    const sarasai = data.lists.filter(
+      (l) => l.category !== 'pastabos' && !l.done && isAllowed(l.scope, l.owner)
+    ).length;
+
+    return {
+      siandiena,
+      savaite,
+      menesiai,
+      metai,
+      atradimas: 0,
+      sarasai,
+    };
+  }, [data, role, viewMode, selectedDate, selectedWeekKey, selectedMonth]);
+
   return (
     <ScopeLabelsProvider value={scopeLabels}>
       <Layout
@@ -100,6 +134,7 @@ export function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         data={data}
+        navCounts={navCounts}
         colorMode={colorMode}
         onChangeColorMode={setColorMode}
         viewMode={viewMode}

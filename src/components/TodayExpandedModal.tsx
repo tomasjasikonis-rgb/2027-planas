@@ -536,8 +536,8 @@ export function TodayExpandedModal({
                     <div key={slot.id} className="rounded-2xl border p-4 space-y-3" style={{ background: slot.bg, borderColor: 'var(--border)' }}>
                       <div className="flex items-center gap-2">
                         <Icon className="w-4 h-4" style={{ color: slot.id === 'vakaras' ? 'var(--shared)' : 'var(--accent)' }} />
-                        <span className="text-xs font-bold uppercase tracking-wider">{slot.title}</span>
-                        <span className="text-[11px]" style={{ color: 'var(--text-subtle)' }}>
+                        <span className="text-[13px] font-extrabold uppercase tracking-wider">{slot.title}</span>
+                        <span className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
                           ({slot.range})
                         </span>
                       </div>
@@ -946,8 +946,8 @@ export function TodayExpandedModal({
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                        <p className="font-serif-display text-lg italic leading-snug">„{q.text}“</p>
-                        <p className="text-xs" style={{ color: 'var(--text-subtle)' }}>
+                        <p className="font-sans not-italic text-[15px] sm:text-base font-semibold leading-relaxed tracking-[-0.01em]">„{q.text}“</p>
+                        <p className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
                           — {q.author}
                         </p>
                       </div>
@@ -964,8 +964,8 @@ export function TodayExpandedModal({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   {autoQuotes.map((q, i) => (
                     <div key={i} className="p-3.5 rounded-xl border" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)' }}>
-                      <p className="text-xs sm:text-sm italic">„{q.text}“</p>
-                      <p className="text-[11px] mt-1" style={{ color: 'var(--text-subtle)' }}>
+                      <p className="font-sans not-italic text-sm font-medium leading-relaxed">„{q.text}“</p>
+                      <p className="text-xs font-semibold mt-1.5" style={{ color: 'var(--text-muted)' }}>
                         — {q.author}
                       </p>
                     </div>

@@ -42,6 +42,7 @@ interface LayoutProps {
   activeSection: NavSection;
   onSelectSection: (s: NavSection) => void;
   data: AppData;
+  navCounts?: Partial<Record<NavSection, number>>;
   colorMode: ColorMode;
   onChangeColorMode: (m: ColorMode) => void;
   viewMode: ViewMode;
@@ -58,6 +59,7 @@ export function Layout({
   activeSection,
   onSelectSection,
   data,
+  navCounts,
   colorMode,
   onChangeColorMode,
   viewMode,
@@ -225,17 +227,21 @@ export function Layout({
             )}
           </div>
 
-          {/* 6 skiltys: fiksuoto dydžio ikonos toje pačioje vertikalioje ašyje */}
+          {/* 6 skiltys: fiksuoto dydžio ikonos toje pačioje vertikalioje ašyje + gyvi neatliktų užduočių skaičiukai */}
           <nav className="space-y-1.5" aria-label="Pagrindinė navigacija">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = activeSection === item.id;
+              const badgeCount = navCounts?.[item.id] ?? 0;
+              const badgeText = badgeCount > 99 ? '99+' : String(badgeCount);
+              const badgeBg = viewMode === 'musu' ? 'var(--shared)' : 'var(--accent)';
+              const badgeFg = viewMode === 'musu' ? 'var(--shared-contrast)' : 'var(--accent-contrast)';
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => onSelectSection(item.id)}
-                  title={item.label}
+                  title={badgeCount > 0 ? `${item.label} (${badgeCount})` : item.label}
                   className="w-full h-10 flex items-center rounded-xl text-sm font-medium transition-colors duration-200 cursor-pointer text-left relative overflow-hidden"
                   style={{
                     backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
@@ -249,15 +255,32 @@ export function Layout({
                       style={{ backgroundColor: 'var(--accent)' }}
                     />
                   )}
-                  <span className="w-[38px] h-full flex items-center justify-center shrink-0">
+                  <span className="w-[38px] h-full flex items-center justify-center shrink-0 relative">
                     <Icon className="w-[18px] h-[18px] shrink-0" />
+                    {sidebarCollapsed && badgeCount > 0 && (
+                      <span
+                        className="absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9.5px] font-extrabold tabular-nums flex items-center justify-center leading-none shadow-sm"
+                        style={{ backgroundColor: badgeBg, color: badgeFg }}
+                      >
+                        {badgeText}
+                      </span>
+                    )}
                   </span>
                   <span
-                    className={`whitespace-nowrap overflow-hidden py-0.5 leading-snug transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      sidebarCollapsed ? 'max-w-0 opacity-0 pr-0' : 'max-w-[196px] opacity-100 pr-3'
+                    className={`flex-1 flex items-center justify-between gap-2 whitespace-nowrap overflow-hidden py-0.5 leading-snug transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      sidebarCollapsed ? 'max-w-0 opacity-0 pr-0' : 'max-w-[205px] opacity-100 pr-2.5'
                     }`}
                   >
-                    {item.label}
+                    <span className="truncate font-semibold">{item.label}</span>
+                    {badgeCount > 0 && (
+                      <span
+                        className="min-w-[21px] h-[21px] px-1.5 rounded-full text-[11px] font-extrabold tabular-nums inline-flex items-center justify-center shrink-0 leading-none shadow-sm"
+                        style={{ backgroundColor: badgeBg, color: badgeFg }}
+                        aria-label={`${badgeCount} neatlikta`}
+                      >
+                        {badgeText}
+                      </span>
+                    )}
                   </span>
                 </button>
               );
@@ -561,6 +584,8 @@ export function Layout({
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeSection === item.id;
+            const badgeCount = navCounts?.[item.id] ?? 0;
+            const badgeText = badgeCount > 99 ? '99+' : String(badgeCount);
             return (
               <button
                 key={item.id}
@@ -572,7 +597,20 @@ export function Layout({
                   backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
                 }}
               >
-                <Icon className="w-5 h-5" />
+                <span className="relative inline-flex items-center justify-center">
+                  <Icon className="w-5 h-5" />
+                  {badgeCount > 0 && (
+                    <span
+                      className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9.5px] font-extrabold tabular-nums flex items-center justify-center leading-none shadow-sm"
+                      style={{
+                        backgroundColor: viewMode === 'musu' ? 'var(--shared)' : 'var(--accent)',
+                        color: viewMode === 'musu' ? 'var(--shared-contrast)' : 'var(--accent-contrast)',
+                      }}
+                    >
+                      {badgeText}
+                    </span>
+                  )}
+                </span>
                 <span className="text-[10.5px] font-semibold leading-tight truncate max-w-full px-0.5">
                   {item.shortLabel}
                 </span>

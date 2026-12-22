@@ -1052,17 +1052,18 @@ export function TodaySection({
     <button
       type="button"
       onClick={() => setExpandedCard(id)}
-      className="group/hdr inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold uppercase tracking-[0.12em] cursor-pointer transition-all hover:bg-[var(--surface-hover)] hover:border-[var(--accent)] min-w-0 max-w-full"
+      className="group/hdr inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[12px] font-extrabold uppercase tracking-[0.03em] cursor-pointer transition-all hover:bg-[var(--surface-hover)] hover:border-[var(--accent)] min-w-0 max-w-full"
       style={{
-        backgroundColor: 'var(--bg-elevated)',
-        borderColor: 'var(--border-strong)',
+        backgroundColor: 'color-mix(in srgb, var(--accent-soft) 62%, var(--bg-elevated))',
+        borderColor: 'color-mix(in srgb, var(--accent) 48%, var(--border-strong))',
         color: 'var(--text)',
+        boxShadow: 'inset 0 1px 0 var(--card-rim), 0 3px 12px -6px var(--accent-glow)',
       }}
       title="Spustelėkite atverti pilną valdymo langą"
     >
       {icon}
       <span className="truncate">{label}</span>
-      <Maximize2 className="w-3 h-3 shrink-0 opacity-45 group-hover/hdr:opacity-100 transition-opacity" style={{ color: 'var(--accent)' }} />
+      <Maximize2 className="w-3 h-3 shrink-0 opacity-75 group-hover/hdr:opacity-100 transition-opacity" style={{ color: 'var(--accent)' }} />
     </button>
   );
 
@@ -1323,7 +1324,7 @@ export function TodaySection({
       )}
 
       {/* 3 STULPELIŲ „ŠIANDIENA“ DARBALAUKIS (visos antraštės apibrauktos -> atveria 85% langą, + sutraukimas su –) */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.46fr)_minmax(0,0.96fr)_minmax(0,1.08fr)] gap-5 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.34fr)_minmax(0,1.05fr)_minmax(0,1.11fr)] gap-5 items-start">
         {/* 1 STULPELIS: DIENOS PLANAS (Rytas / Diena / Vakaras + pertempimas pele) */}
         <section className="card p-4 sm:p-5 space-y-3.5 min-w-0">
           <div className="flex items-center justify-between gap-2">
@@ -1384,9 +1385,9 @@ export function TodaySection({
                             className="w-4 h-4 shrink-0"
                             style={{ color: slot.id === 'vakaras' ? 'var(--shared)' : 'var(--accent)' }}
                           />
-                          <span className="text-xs font-bold tracking-[0.12em] truncate">
+                          <span className="text-[13px] font-extrabold tracking-[0.09em] truncate" style={{ color: 'var(--text)' }}>
                             {slot.label}{' '}
-                            <span className="font-normal" style={{ color: 'var(--text-subtle)' }}>
+                            <span className="font-semibold text-xs" style={{ color: 'var(--text-muted)' }}>
                               ({slot.range})
                             </span>
                           </span>
@@ -2377,22 +2378,30 @@ export function TodaySection({
                   </form>
                 )}
 
-                <blockquote className="space-y-1.5">
-                  <p className="font-serif-display text-lg leading-snug italic">„{activeQuote.text}“</p>
-                  <footer className="text-[11px]" style={{ color: 'var(--text-subtle)' }}>
+                <blockquote
+                  className="pl-3.5 py-1 border-l-[3px] space-y-1.5 rounded-r-lg"
+                  style={{ borderColor: activeModeColor }}
+                >
+                  <p
+                    className="font-sans not-italic text-[15px] sm:text-base font-semibold leading-relaxed tracking-[-0.01em]"
+                    style={{ color: 'var(--text)' }}
+                  >
+                    „{activeQuote.text}“
+                  </p>
+                  <footer className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
                     — {activeQuote.author}
                   </footer>
                 </blockquote>
 
-                <div className="pt-2 border-t space-y-2" style={{ borderColor: 'var(--border)' }}>
-                  <label className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    <Pencil className="w-3 h-3 shrink-0" style={{ color: 'var(--accent)' }} />
+                <div className="pt-2.5 border-t space-y-2" style={{ borderColor: 'var(--border)' }}>
+                  <label className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <Pencil className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
                     <input
                       type="text"
                       value={log.dailyInsight ?? ''}
                       onChange={(e) => updatePersonLog((prev) => ({ ...prev, dailyInsight: e.target.value }))}
                       placeholder="Šiandienos įžvalga: pvz., judėti ramiai..."
-                      className="w-full bg-transparent outline-none text-xs"
+                      className="w-full bg-transparent outline-none text-[13px] font-medium"
                       style={{ color: 'var(--text)' }}
                     />
                   </label>
