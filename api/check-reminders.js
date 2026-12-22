@@ -5,8 +5,9 @@ const webpush = webpushModule.default ?? webpushModule;
 const DEFAULT_PROJECT_ID = 'planeris-a8e96';
 const DEFAULT_ROOM = 'SPRENDIMAI';
 const DEFAULT_TIMEZONE = 'Europe/Vilnius';
-const MATCH_WINDOW_MINUTES = 2;
+const MATCH_WINDOW_MINUTES = 1;
 const SENT_RETENTION_MS = 72 * 60 * 60 * 1000;
+const warmSentCache = new Map();
 
 const ALLOWED_PUSH_HOSTS = [
   'fcm.googleapis.com',
@@ -101,7 +102,7 @@ async function readSentLog(projectId, logDocId) {
   if (!response.ok) return {};
   try {
     const doc = await response.json();
-    const raw = doc?.fields?.sentJson?.stringValue;
+    const raw = doc?.fields?.payload?.stringValue ?? doc?.fields?.sentJson?.stringValue;
     if (typeof raw !== 'string') return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -123,8 +124,10 @@ async function writeSentLog(projectId, logDocId, sentMap) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       fields: {
+        schemaVersion: { integerValue: '1' },
         updatedAt: { stringValue: new Date().toISOString() },
-        sentJson: { stringValue: JSON.stringify(pruned) },
+        updatedBy: { stringValue: 'as' },
+        payload: { stringValue: JSON.stringify(pruned) },
       },
     }),
   });
@@ -195,7 +198,7 @@ export default async function handler(req, res) {
     DEFAULT_TIMEZONE;
 
   const nowParts = getLocalNowParts(timeZone);
-  const logDocId = `${roomCode}__REMINDERS`;
+  const logDocId = `${roomCode.slice(0, 28)}__REMINDERS`;
 
   try {
     const appData = await readRoomPayload(projectId, roomCode);
@@ -249,7 +252,7 @@ export default async function handler(req, res) {
     for (const task of dueTasks) {
       const timeStr = String(task.reminderTime).trim();
       const dedupKey = `${nowParts.dateKey}|${task.id}|${timeStr}`;
-      if (sentMap[dedupKey]) continue;
+      if (sentMap[dedupKey] || warmSentCache.has(dedupKey)) continue;
 
       const targetSubs =
         task.scope === 'bendras'
@@ -300,14 +303,21 @@ export default async function handler(req, res) {
       }
 
       if (taskSent > 0) {
-        sentMap[dedupKey] = Date.now();
+        const nowMs = Date.now();
+        sentMap[dedupKey] = nowMs;
+        warmSentCache.set(dedupKey, nowMs);
         logChanged = true;
         triggeredCount += 1;
       }
     }
 
+    let logSaved = true;
     if (logChanged) {
-      await writeSentLog(projectId, logDocId, sentMap);
+      try {
+        await writeSentLog(projectId, logDocId, sentMap);
+      } catch {
+        logSaved = false;
+      }
     }
 
     return res.status(200).json({
@@ -319,6 +329,7 @@ export default async function handler(req, res) {
       triggeredCount,
       sentNotifications,
       failedNotifications,
+      logSaved,
     });
   } catch (err) {
     return res.status(500).json({
