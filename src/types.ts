@@ -235,6 +235,15 @@ export interface SharedListItem {
   createdAt: string;
 }
 
+export interface PartnerPing {
+  id: string;
+  from: PersonRole;
+  to: PersonRole;
+  message: string;
+  createdAt: string;
+  seenAt?: string;
+}
+
 export interface AppData {
   version: number;
   isDemoData: boolean;
@@ -262,6 +271,7 @@ export interface AppData {
   habits?: DailyHabit[];
   customQuotes?: DailyQuote[];
   partnerCheersSent?: Record<string, boolean>;
+  partnerPings?: PartnerPing[];
 }
 
 export type SyncStatus = 'local' | 'connecting' | 'synced' | 'offline' | 'error';

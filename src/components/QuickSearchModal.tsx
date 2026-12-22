@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AppData, NavSection, PersonRole, ViewMode, VisibilityScope } from '../types';
 import { formatShortLithuanianDate, MONTHS_LT } from '../lib/dates2027';
+import { useMobileBackClose } from '../hooks/useMobileBackClose';
 import { ScopeBadge } from './ScopeBadge';
 
 export interface SearchJumpTarget {
@@ -59,6 +60,8 @@ export function QuickSearchModal({ open, onClose, data, role, viewMode, onJump }
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useMobileBackClose(open, onClose);
 
   useEffect(() => {
     if (!open) return;

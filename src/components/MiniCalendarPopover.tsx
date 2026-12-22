@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import { AppData } from '../types';
+import { useMobileBackClose } from '../hooks/useMobileBackClose';
 import {
   getDefault2027Today,
   getDaysInMonth,
@@ -25,6 +26,8 @@ export function MiniCalendarPopover({ selectedDate, onSelectDate, data }: MiniCa
   const [viewMonth, setViewMonth] = useState<number>(initial.month);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const todayKey = getDefault2027Today();
+
+  useMobileBackClose(open, () => setOpen(false));
 
   useEffect(() => {
     const parsed = parseDateKey(selectedDate);

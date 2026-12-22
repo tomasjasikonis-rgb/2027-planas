@@ -34,6 +34,7 @@ import {
 } from '../lib/dates2027';
 import { isDayActiveForPerson } from '../lib/rhythm';
 import { createId, getRoleDisplayName } from '../lib/storage';
+import { useMobileBackClose } from '../hooks/useMobileBackClose';
 import { ScopeBadge, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 import { SeasonalBannerArt } from '../components/SeasonalBannerArt';
 
@@ -166,6 +167,20 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
   const [photoError, setPhotoError] = useState('');
   const [lightboxPhoto, setLightboxPhoto] = useState<{ imageUrl: string; caption: string; date: string } | null>(null);
   const [inspectedDay, setInspectedDay] = useState<string | null>(null);
+
+  useMobileBackClose(Boolean(lightboxPhoto || boardFullscreen || photoFormOpen || noteFormOpen || inspectedDay), () => {
+    if (lightboxPhoto) setLightboxPhoto(null);
+    else if (boardFullscreen) setBoardFullscreen(false);
+    else if (photoFormOpen) {
+      setPhotoFormOpen(false);
+      setPhotoError('');
+    } else if (noteFormOpen) {
+      setNoteFormOpen(false);
+      setNoteCardText('');
+    } else if (inspectedDay) {
+      setInspectedDay(null);
+    }
+  });
 
   useEffect(() => {
     if (!boardFullscreen && !lightboxPhoto && !photoFormOpen && !noteFormOpen && !inspectedDay && !selectedBoardId) return;

@@ -3,10 +3,12 @@ import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   Bell,
+  BellRing,
   CalendarPlus,
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Droplets,
   Edit3,
   Flame,
@@ -20,6 +22,7 @@ import {
   Plus,
   Quote,
   RotateCcw,
+  Send,
   Sparkles,
   Sun,
   Sunrise,
@@ -51,6 +54,12 @@ import {
 } from '../lib/dates2027';
 import { getDayRecord } from '../lib/rhythm';
 import { createId, getRoleDisplayName } from '../lib/storage';
+import {
+  addTaskToPhoneCalendar,
+  requestBrowserNotificationPermission,
+  showLocalPhoneNotification,
+} from '../lib/calendarExport';
+import { useMobileBackClose } from '../hooks/useMobileBackClose';
 import { ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 import { MiniCalendarPopover } from '../components/MiniCalendarPopover';
 import { ExpandedCardId, TodayExpandedModal } from '../components/TodayExpandedModal';
@@ -275,8 +284,15 @@ export function TodaySection({
 
   const toggleCollapse = (key: string) => setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
 
-  // Partnerio tylus motyvacinis pranešimas viršuje
+  // Partnerio tylus motyvacinis pranešimas + tiesioginės žinutės (priminimai vienas kitam)
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [pingFormOpen, setPingFormOpen] = useState(false);
+  const [pingDraft, setPingDraft] = useState('');
+  const [pingSentNotice, setPingSentNotice] = useState(false);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
+  );
+  const notifiedPingsRef = useRef<Set<string>>(new Set());
 
   // Užduočių kūrimo ir redagavimo būsenos (be nereikalingo sukūrimo laiko – tik pavadinimas, skubumas, priminimas)
   const [addingSlot, setAddingSlot] = useState<TimeSlotId | null>(null);
@@ -367,57 +383,71 @@ export function TodaySection({
     return () => window.removeEventListener('keydown', onNavKey);
   }, [selectedDate, defaultToday, onChangeDate, expandedCard, visionLightbox]);
 
+  const closeTopInlineForm = () => {
+    if (visionLightbox) {
+      setVisionLightbox(null);
+    } else if (editingTaskId) {
+      setEditingTaskId(null);
+      setEditDraft(null);
+    } else if (addingSlot) {
+      setAddingSlot(null);
+      setSlotTitle('');
+      setSlotReminder('');
+      setSlotPriority('normal');
+    } else if (pingFormOpen) {
+      setPingFormOpen(false);
+      setPingDraft('');
+    } else if (focusFormOpen) {
+      setFocusFormOpen(false);
+      setFocusInput('');
+    } else if (habitFormOpen) {
+      setHabitFormOpen(false);
+      setHabitInput('');
+    } else if (visionFormOpen) {
+      setVisionFormOpen(false);
+      setVisionCaption('');
+      setVisionUrl('');
+    } else if (quoteFormOpen) {
+      setQuoteFormOpen(false);
+      setQuoteDraft('');
+      setQuoteAuthorDraft('');
+    } else if (activeReminderBanner) {
+      setActiveReminderBanner(null);
+    }
+  };
+
+  const hasOpenInlineForm =
+    Boolean(visionLightbox) ||
+    Boolean(editingTaskId) ||
+    Boolean(addingSlot) ||
+    pingFormOpen ||
+    focusFormOpen ||
+    habitFormOpen ||
+    visionFormOpen ||
+    quoteFormOpen;
+
+  // Android atgalinio mygtuko palaikymas visoms atidarytoms formoms (neišeina iš programėlės!)
+  useMobileBackClose(hasOpenInlineForm && !expandedCard, closeTopInlineForm);
+
   useEffect(() => {
-    const hasOpenOverlayOrForm =
-      Boolean(visionLightbox) ||
-      Boolean(editingTaskId) ||
-      Boolean(addingSlot) ||
-      focusFormOpen ||
-      habitFormOpen ||
-      visionFormOpen ||
-      quoteFormOpen ||
-      Boolean(activeReminderBanner);
+    const hasOpenOverlayOrForm = hasOpenInlineForm || Boolean(activeReminderBanner);
 
     if (!hasOpenOverlayOrForm || expandedCard) return;
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
-      if (visionLightbox) {
-        setVisionLightbox(null);
-      } else if (editingTaskId) {
-        setEditingTaskId(null);
-        setEditDraft(null);
-      } else if (addingSlot) {
-        setAddingSlot(null);
-        setSlotTitle('');
-        setSlotReminder('');
-        setSlotPriority('normal');
-      } else if (focusFormOpen) {
-        setFocusFormOpen(false);
-        setFocusInput('');
-      } else if (habitFormOpen) {
-        setHabitFormOpen(false);
-        setHabitInput('');
-      } else if (visionFormOpen) {
-        setVisionFormOpen(false);
-        setVisionCaption('');
-        setVisionUrl('');
-      } else if (quoteFormOpen) {
-        setQuoteFormOpen(false);
-        setQuoteDraft('');
-        setQuoteAuthorDraft('');
-      } else if (activeReminderBanner) {
-        setActiveReminderBanner(null);
-      }
+      closeTopInlineForm();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [
     expandedCard,
+    hasOpenInlineForm,
     visionLightbox,
     editingTaskId,
     addingSlot,
+    pingFormOpen,
     focusFormOpen,
     habitFormOpen,
     visionFormOpen,
@@ -443,6 +473,7 @@ export function TodaySection({
             firedRemindersRef.current.add(fireKey);
             setActiveReminderBanner({ id: t.id, text: t.text, time: hhmm });
             playGentleChime();
+            showLocalPhoneNotification(`Priminimas ${hhmm}`, t.text);
             break;
           }
         }
@@ -513,6 +544,77 @@ export function TodaySection({
   const partnerPct = partnerTasks.length > 0 ? Math.round((partnerDone / partnerTasks.length) * 100) : 0;
   const cheerSent = Boolean(data.partnerCheersSent?.[selectedDate]);
   const showPartnerBanner = !bannerDismissed && partnerTasks.length > 0 && partnerPct >= 50;
+
+  // Atvykę dar neperskaityti priminimai / žinutės nuo partnerio
+  const incomingPings = useMemo(
+    () =>
+      (data.partnerPings ?? [])
+        .filter((p) => p.to === role && !p.seenAt)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [data.partnerPings, role]
+  );
+
+  useEffect(() => {
+    for (const ping of incomingPings) {
+      if (!notifiedPingsRef.current.has(ping.id)) {
+        notifiedPingsRef.current.add(ping.id);
+        playGentleChime();
+        showLocalPhoneNotification(`Žinutė nuo ${partnerName}`, ping.message);
+      }
+    }
+  }, [incomingPings, partnerName]);
+
+  const handleSendPartnerPing = (rawText: string) => {
+    const text = rawText.trim();
+    if (!text) return;
+    onUpdateData((prev) => ({
+      ...prev,
+      partnerPings: [
+        {
+          id: createId('png'),
+          from: role,
+          to: otherRole,
+          message: text,
+          createdAt: new Date().toISOString(),
+        },
+        ...(prev.partnerPings ?? []).slice(0, 29),
+      ],
+    }));
+    setPingDraft('');
+    setPingFormOpen(false);
+    setPingSentNotice(true);
+    window.setTimeout(() => setPingSentNotice(false), 2600);
+  };
+
+  const handleMarkPingSeen = (pingId: string) => {
+    onUpdateData((prev) => ({
+      ...prev,
+      partnerPings: (prev.partnerPings ?? []).map((p) =>
+        p.id === pingId ? { ...p, seenAt: new Date().toISOString() } : p
+      ),
+    }));
+  };
+
+  const handleSnoozeActiveReminder = () => {
+    if (!activeReminderBanner) return;
+    const now = new Date(Date.now() + 10 * 60 * 1000);
+    const nextHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const targetId = activeReminderBanner.id;
+    onUpdateData((prev) => {
+      const rec = getDayRecord(prev, selectedDate);
+      return {
+        ...prev,
+        days: {
+          ...prev.days,
+          [selectedDate]: {
+            ...rec,
+            tasks: rec.tasks.map((t) => (t.id === targetId ? { ...t, reminderTime: nextHHMM } : t)),
+          },
+        },
+      };
+    });
+    setActiveReminderBanner(null);
+  };
 
   // Savaitės plano darbai šiai dienai, kurie dar neįtraukti į „Dienos planą“
   const unlinkedWeekItems = useMemo(() => {
@@ -966,30 +1068,74 @@ export function TodaySection({
 
   return (
     <div className="space-y-5">
-      {/* Švelnus priminimo pranešimas, kai ateina užduoties priminimo laikas */}
+      {/* Švelnus priminimo pranešimas, kai ateina užduoties priminimo laikas (su +10 min. Snausti) */}
       {activeReminderBanner && (
         <div className="flex justify-center animate-fade-in">
           <div
-            className="inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl border text-xs sm:text-sm"
+            className="inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-2.5 rounded-2xl border text-xs sm:text-sm"
             style={{
               backgroundColor: 'var(--accent-soft)',
               borderColor: 'var(--accent)',
               color: 'var(--text)',
             }}
           >
-            <Bell className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+            <BellRing className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
             <span>
               Priminimas <strong>{activeReminderBanner.time}</strong>: {activeReminderBanner.text}
             </span>
             <button
               type="button"
+              onClick={handleSnoozeActiveReminder}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-xs font-semibold cursor-pointer"
+              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
+              title="Atidėti priminimą 10 minučių"
+            >
+              <Clock className="w-3 h-3" />
+              Snausti +10 min.
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveReminderBanner(null)}
-              className="p-1 rounded-lg cursor-pointer hover:bg-black/15"
+              className="p-1.5 rounded-lg cursor-pointer hover:bg-black/15"
               aria-label="Uždaryti priminimą"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Gautos gyvos žinutės / priminimai nuo partnerio */}
+      {incomingPings.length > 0 && (
+        <div className="space-y-2 animate-fade-in">
+          {incomingPings.slice(0, 3).map((ping) => (
+            <div key={ping.id} className="flex justify-center">
+              <div
+                className="w-full sm:w-auto inline-flex flex-wrap items-center justify-between sm:justify-center gap-2.5 px-4 py-2.5 rounded-2xl border text-xs sm:text-sm"
+                style={{
+                  backgroundColor: 'var(--shared-soft)',
+                  borderColor: 'var(--shared)',
+                  color: 'var(--text)',
+                }}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <BellRing className="w-4 h-4 shrink-0" style={{ color: 'var(--shared)' }} />
+                  <span>
+                    <strong style={{ color: 'var(--shared)' }}>{partnerName}</strong>: {ping.message}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleMarkPingSeen(ping.id)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold cursor-pointer shrink-0"
+                  style={{ backgroundColor: 'var(--shared)', color: 'var(--shared-contrast)' }}
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  Mačiau
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -1038,12 +1184,28 @@ export function TodaySection({
         </div>
       )}
 
-      {/* Lygiuota dienos antraštė + Mini kalendorius + Grįžti į šiandieną */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-1">
+      {/* Lygiuota dienos antraštė + Mini kalendorius + Grįžti į šiandieną + Greitas priminimas partneriui */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3.5 pb-1">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.22em] font-semibold" style={{ color: activeModeColor }}>
-            Šiandiena · {viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-[11px] uppercase tracking-[0.22em] font-semibold" style={{ color: activeModeColor }}>
+              Šiandiena · {viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}
+            </p>
+            <button
+              type="button"
+              onClick={() => setPingFormOpen((o) => !o)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer transition-colors hover:bg-[var(--surface-hover)] active:scale-95"
+              style={{
+                backgroundColor: pingSentNotice ? 'var(--rest-soft)' : 'var(--surface-soft)',
+                borderColor: pingSentNotice ? 'var(--rest)' : 'var(--border)',
+                color: pingSentNotice ? 'var(--rest)' : 'var(--text-muted)',
+              }}
+              title={`Nusiųsti greitą pranešimą (${partnerName})`}
+            >
+              <BellRing className="w-3 h-3" style={{ color: pingSentNotice ? 'var(--rest)' : 'var(--shared)' }} />
+              {pingSentNotice ? 'Išsiųsta!' : `Priminimas: ${partnerName}`}
+            </button>
+          </div>
           <h2 className="font-serif-display text-3xl sm:text-4xl font-semibold leading-tight mt-0.5">
             {formatLithuanianDate(selectedDate)}
           </h2>
@@ -1092,6 +1254,73 @@ export function TodaySection({
           </button>
         </div>
       </div>
+
+      {/* Greitas pranešimo / priminimo siuntimas partneriui */}
+      {pingFormOpen && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSendPartnerPing(pingDraft);
+          }}
+          className="card p-4 space-y-3 animate-fade-in"
+          style={{ borderColor: 'var(--shared)' }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--shared)' }}>
+              <BellRing className="w-3.5 h-3.5" />
+              Nusiųsti pranešimą · {partnerName}
+            </span>
+            <div className="flex items-center gap-2">
+              {notifPerm === 'default' && (
+                <button
+                  type="button"
+                  onClick={async () => setNotifPerm(await requestBrowserNotificationPermission())}
+                  className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer"
+                  style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+                >
+                  Įjungti garso pranešimus
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setPingFormOpen(false)}
+                className="p-1 rounded-lg cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+                aria-label="Uždaryti"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {['Siunčiu palaikymą ❤️', 'Paskambink, kai galėsi 📞', 'Nepamiršk pirkinių 🛒', 'Grįžtu po 15 min. 🚗'].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => handleSendPartnerPing(preset)}
+                className="px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--surface-hover)] active:scale-95"
+                style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)', color: 'var(--text)' }}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={pingDraft}
+              onChange={(e) => setPingDraft(e.target.value)}
+              placeholder={`Parašykite trumpą priminimą (${partnerName})...`}
+              className="input-field flex-1 text-sm"
+              autoFocus
+            />
+            <button type="submit" disabled={!pingDraft.trim()} className="btn-primary shrink-0">
+              <Send className="w-3.5 h-3.5" />
+              Siųsti
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* 3 STULPELIŲ „ŠIANDIENA“ DARBALAUKIS (visos antraštės apibrauktos -> atveria 85% langą, + sutraukimas su –) */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.46fr)_minmax(0,0.96fr)_minmax(0,1.08fr)] gap-5 items-start">
@@ -1217,6 +1446,23 @@ export function TodaySection({
                                       </select>
                                     </label>
                                   </div>
+                                  {editDraft.reminderTime && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        addTaskToPhoneCalendar({
+                                          title: editDraft.text.trim() || task.text,
+                                          dateKey: selectedDate,
+                                          timeHHMM: editDraft.reminderTime,
+                                        })
+                                      }
+                                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors hover:bg-[var(--surface-hover)] active:scale-[0.99]"
+                                      style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)', color: 'var(--accent)' }}
+                                    >
+                                      <CalendarPlus className="w-3.5 h-3.5" />
+                                      Įkelti priminimą į telefono kalendorių ({editDraft.reminderTime})
+                                    </button>
+                                  )}
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="inline-flex items-center gap-1">
                                       {(
@@ -1355,16 +1601,34 @@ export function TodaySection({
                                 {/* Dešinės pusės veiksmai: priminimas + skubumas/būsena + pieštukas – viskas gražiai telpa viduje */}
                                 <div className="flex items-center gap-1.5 shrink-0 ml-auto mt-0.5">
                                   {task.reminderTime && (
-                                    <button
-                                      type="button"
-                                      onClick={() => startEditTask(task)}
-                                      className="inline-flex items-center gap-1 text-[10.5px] tabular-nums cursor-pointer opacity-85 hover:opacity-100"
-                                      style={{ color: 'var(--text-muted)' }}
-                                      title={`Priminimas ${task.reminderTime} · Keisti`}
-                                    >
-                                      <Bell className="w-3 h-3" />
-                                      <span>{task.reminderTime}</span>
-                                    </button>
+                                    <div className="inline-flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => startEditTask(task)}
+                                        className="inline-flex items-center gap-1 text-[11px] sm:text-[10.5px] tabular-nums cursor-pointer opacity-85 hover:opacity-100"
+                                        style={{ color: 'var(--text-muted)' }}
+                                        title={`Priminimas ${task.reminderTime} · Keisti`}
+                                      >
+                                        <Bell className="w-3 h-3" />
+                                        <span>{task.reminderTime}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          addTaskToPhoneCalendar({
+                                            title: task.text,
+                                            dateKey: selectedDate,
+                                            timeHHMM: task.reminderTime!,
+                                          })
+                                        }
+                                        className="p-1 rounded-md cursor-pointer opacity-80 hover:opacity-100 hover:bg-[var(--accent-soft)] transition-colors"
+                                        style={{ color: 'var(--accent)' }}
+                                        title="Pridėti priminimą į telefono kalendorių (su garsiniu perspėjimu)"
+                                        aria-label="Pridėti į telefono kalendorių"
+                                      >
+                                        <CalendarPlus className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
                                   )}
 
                                   {task.done ? (
@@ -1524,6 +1788,23 @@ export function TodaySection({
                                   />
                                 </label>
                               </div>
+                              {slotReminder && slotTitle.trim() && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    addTaskToPhoneCalendar({
+                                      title: slotTitle.trim(),
+                                      dateKey: selectedDate,
+                                      timeHHMM: slotReminder,
+                                    })
+                                  }
+                                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors hover:bg-[var(--surface-hover)] active:scale-[0.99]"
+                                  style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)', color: 'var(--accent)' }}
+                                >
+                                  <CalendarPlus className="w-3.5 h-3.5" />
+                                  Įkelti priminimą į telefono kalendorių ({slotReminder})
+                                </button>
+                              )}
                               <div className="flex items-center justify-between gap-2">
                                 <ScopeSelector value={slotScope} onChange={setSlotScope} compact />
                                 <div className="flex items-center gap-1.5">

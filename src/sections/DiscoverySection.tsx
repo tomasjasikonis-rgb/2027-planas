@@ -5,6 +5,7 @@ import { formatLithuanianDate, formatShortLithuanianDate, getDefault2027Today, M
 import { LIFE_AREAS } from '../lib/demoData';
 import { computeMoodEnergyInsights } from '../lib/rhythm';
 import { createId } from '../lib/storage';
+import { useMobileBackClose } from '../hooks/useMobileBackClose';
 import { ScopeBadge, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 
 interface DiscoverySectionProps {
@@ -32,6 +33,8 @@ export function DiscoverySection({ data, role, viewMode, onChangeViewMode, refer
   const [jContent, setJContent] = useState('');
   const [jScope, setJScope] = useState<VisibilityScope>('as');
   const [retroMonth, setRetroMonth] = useState<number>(parseDateKey(referenceDate).month);
+
+  useMobileBackClose(journalFormOpen, () => setJournalFormOpen(false));
 
   useEffect(() => {
     if (!journalFormOpen) return;

@@ -5,6 +5,7 @@ import { AppData, DailyTask, PersonRole, TimeSlotId, ViewMode, VisibilityScope, 
 import { getDefault2027Today, getWeekByKey, getWeekKeyForDate, WEEKDAYS_FULL_LT, WEEKDAYS_SHORT_LT, WEEKS_2027 } from '../lib/dates2027';
 import { getDayRecord } from '../lib/rhythm';
 import { createId } from '../lib/storage';
+import { useMobileBackClose } from '../hooks/useMobileBackClose';
 import { ScopeBadge, ScopeFilterTabs, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 
 interface WeekSectionProps {
@@ -26,6 +27,15 @@ export function WeekSection({ data, role, viewMode, onChangeViewMode, selectedWe
   const [newScope, setNewScope] = useState<VisibilityScope>('as');
   const [editingItem, setEditingItem] = useState<WeeklyItem | null>(null);
   const [flipDirection, setFlipDirection] = useState<'next' | 'prev'>('next');
+
+  useMobileBackClose(Boolean(editingItem) || addingDayIndex !== null, () => {
+    if (editingItem) setEditingItem(null);
+    else if (addingDayIndex !== null) {
+      setAddingDayIndex(null);
+      setNewTitle('');
+      setNewTimeHint('');
+    }
+  });
 
   useEffect(() => {
     if (!editingItem && addingDayIndex === null) return;

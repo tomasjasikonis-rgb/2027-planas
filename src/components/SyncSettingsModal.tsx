@@ -21,6 +21,7 @@ import {
 import { AppData, ColorMode, PersonRole, SyncStatus, ThemeId, VisibilityScope } from '../types';
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../lib/firebase';
 import { getScopeLabels, THEMES } from '../lib/storage';
+import { useMobileBackClose } from '../hooks/useMobileBackClose';
 
 interface SyncSettingsModalProps {
   open: boolean;
@@ -76,6 +77,12 @@ export function SyncSettingsModal({
   const [pendingImport, setPendingImport] = useState<{ data: AppData; summary: string } | null>(null);
   const [importFeedback, setImportFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  useMobileBackClose(open, () => {
+    if (pendingImport) setPendingImport(null);
+    else if (confirmClear) setConfirmClear(false);
+    else onClose();
+  });
   const [nameAs, setNameAs] = useState(data.profileNames.as);
   const [namePartner, setNamePartner] = useState(data.profileNames.partneris);
   const currentScopeLabels = getScopeLabels(data);

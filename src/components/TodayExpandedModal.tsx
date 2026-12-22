@@ -32,6 +32,7 @@ import {
 } from '../types';
 import { formatLithuanianDate, formatShortLithuanianDate, MAX_DATE_KEY } from '../lib/dates2027';
 import { createId } from '../lib/storage';
+import { useMobileBackClose } from '../hooks/useMobileBackClose';
 import { ScopeBadge, ScopeSelector, useScopeLabels } from './ScopeBadge';
 
 export type ExpandedCardId =
@@ -145,6 +146,11 @@ export function TodayExpandedModal({
   const [newQuoteText, setNewQuoteText] = useState('');
   const [newQuoteAuthor, setNewQuoteAuthor] = useState('');
   const [newQuoteScope, setNewQuoteScope] = useState<VisibilityScope>(viewMode === 'musu' ? 'bendras' : 'as');
+
+  useMobileBackClose(Boolean(cardId), () => {
+    if (previewPhoto) setPreviewPhoto(null);
+    else onClose();
+  });
 
   useEffect(() => {
     if (!cardId) return;

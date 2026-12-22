@@ -37,6 +37,7 @@ import {
 } from '../lib/dates2027';
 import { isDayActiveForPerson } from '../lib/rhythm';
 import { createId } from '../lib/storage';
+import { useMobileBackClose } from '../hooks/useMobileBackClose';
 import { TopographicMountain } from '../components/TopographicMountain';
 import { ScopeBadge, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 
@@ -133,6 +134,11 @@ export function MountainSection({ data, role, viewMode, onChangeViewMode, onUpda
   const [evEnd, setEvEnd] = useState('2027-04-19');
   const [evKind, setEvKind] = useState<YearSpanKind>('kelione');
   const [evScope, setEvScope] = useState<VisibilityScope>('bendras');
+
+  useMobileBackClose(eventModalOpen || editingSummit, () => {
+    if (eventModalOpen) setEventModalOpen(false);
+    else if (editingSummit) setEditingSummit(false);
+  });
 
   useEffect(() => {
     if (!eventModalOpen && !editingSummit) return;
