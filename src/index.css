@@ -870,6 +870,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100dvh;
+  overflow-anchor: none;
   transition: background-color 300ms ease, color 220ms ease;
 }
 

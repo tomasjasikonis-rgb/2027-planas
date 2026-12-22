@@ -19,6 +19,34 @@
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+          window.scrollTo(0, 0);
+          var themeColors = {
+            'naktinis-auksas': ['#101927', '#f6f2e9'],
+            'arkties-stiklas': ['#071225', '#e7f2ff'],
+            'siaures-pasvaiste': ['#08151d', '#eaf9f6'],
+            'saulelydzio-gintaras': ['#1a110e', '#fff5ec'],
+            'karaliska-alyva': ['#110c21', '#f3effe'],
+            'smaragdo-ramybe': ['#081613', '#eef7f2'],
+            'rozinis-kvarcas': ['#170d16', '#fdf1f5'],
+            'vandenyno-gelme': ['#061820', '#e6f8fb'],
+            'grafito-monochromas': ['#0e1014', '#f1f3f6'],
+            'vulkaninis-koralas': ['#171112', '#fdf2f0']
+          };
+          var savedTheme = localStorage.getItem('aiskumo_metai_2027_theme_v2');
+          var theme = savedTheme && themeColors[savedTheme] ? savedTheme : 'naktinis-auksas';
+          var savedMode = localStorage.getItem('aiskumo_metai_2027_mode_v1');
+          var mode = savedMode === 'light' || savedMode === 'dark' ? savedMode : 'dark';
+          document.documentElement.setAttribute('data-theme', theme);
+          document.documentElement.setAttribute('data-mode', mode);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', themeColors[theme][mode === 'dark' ? 0 : 1]);
+        } catch (e) {}
+      })();
+    </script>
     <title>Aiškumo Metai 2027</title>
   </head>
   <body>
