@@ -1,7 +1,6 @@
-import { createRequire } from 'node:module';
+import * as webpushModule from 'web-push';
 
-const require = createRequire(import.meta.url);
-const webpush = require('web-push');
+const webpush = webpushModule.default ?? webpushModule;
 
 const ALLOWED_PUSH_HOSTS = [
   'fcm.googleapis.com',
