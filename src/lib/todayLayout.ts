@@ -140,7 +140,7 @@ export function getCardDesktopGridClasses(cardId: TodayCardId, size: TodayCardSi
       if (size === 'L') return 'xl:col-span-6';
       return 'xl:col-span-4';
     }
-    if (size === 'S') return 'xl:col-span-4 xl:row-span-2';
+    if (size === 'S') return 'xl:col-span-3 xl:row-span-2';
     if (size === 'L') return 'xl:col-span-6 xl:row-span-3';
     return 'xl:col-span-4 xl:row-span-3';
   }

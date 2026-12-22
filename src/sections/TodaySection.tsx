@@ -1760,11 +1760,12 @@ export function TodaySection({
 
           {!collapsed.timeFrames && (
             <>
-              <div className="space-y-3">
+              <div className={getEffectiveCardSize('timeFrames') === 'S' ? 'space-y-2' : 'space-y-3'}>
                 {TIME_SLOTS.map((slot) => {
                   const SlotIcon = slot.icon;
                   const slotCollapsed = Boolean(collapsed[`slot-${slot.id}`]);
                   const slotTasks = visibleTasks.filter((t) => (t.timeSlot ?? 'diena') === slot.id);
+                  const isCompactPlan = getEffectiveCardSize('timeFrames') === 'S';
 
                   const isDropTarget = dragTaskId !== null && dragOverSlot === slot.id;
 
@@ -1789,7 +1790,9 @@ export function TodaySection({
                         setDragTaskId(null);
                         setDragOverSlot(null);
                       }}
-                      className={`rounded-2xl border p-3.5 space-y-2.5 overflow-hidden transition-all ${
+                      className={`rounded-2xl border overflow-hidden transition-all ${
+                        isCompactPlan ? 'p-2.5 space-y-1.5' : 'p-3.5 space-y-2.5'
+                      } ${
                         isDropTarget ? 'border-dashed ring-2 ring-[var(--accent-soft)]' : ''
                       }`}
                       style={{
@@ -2011,7 +2014,9 @@ export function TodaySection({
                                 <button
                                   type="button"
                                   onClick={() => handleToggleTask(task)}
-                                  className={`flex-1 min-w-[110px] sm:min-w-0 text-left text-sm sm:text-[13px] leading-snug cursor-pointer line-clamp-2 break-words ${
+                                  className={`flex-1 min-w-[110px] sm:min-w-0 text-left leading-snug cursor-pointer break-words ${
+                                    isCompactPlan ? 'text-xs line-clamp-1' : 'text-sm sm:text-[13px] line-clamp-2'
+                                  } ${
                                     task.done ? 'line-through opacity-55' : 'font-medium'
                                   }`}
                                   title={task.text}
@@ -2545,6 +2550,39 @@ export function TodaySection({
             </div>
 
             {!collapsed.habits && (
+              getEffectiveCardSize('habits') === 'S' ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {visibleHabits.map((habit) => {
+                      const targetL = habit.waterTargetL ?? 2;
+                      const done = habit.isWater ? waterLiters >= targetL : Boolean(habitsDoneMap[habit.id]);
+                      return (
+                        <button
+                          key={habit.id}
+                          type="button"
+                          onClick={() => (habit.isWater ? handleStepWater(targetL) : handleToggleHabit(habit.id))}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-medium cursor-pointer transition-colors max-w-full"
+                          style={{
+                            backgroundColor: done ? 'var(--rest-soft)' : 'var(--surface-soft)',
+                            borderColor: done ? 'var(--rest)' : 'var(--border)',
+                            color: done ? 'var(--rest)' : 'var(--text)',
+                          }}
+                          title={habit.isWater ? `${habit.title} · ${waterLiters}L (+0.25L)` : habit.title}
+                        >
+                          {done && <Check className="w-3 h-3 shrink-0" />}
+                          <span className="truncate">
+                            {habit.title}
+                            {habit.isWater ? ` ${waterLiters}L` : ''}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10.5px] tabular-nums" style={{ color: 'var(--text-subtle)' }}>
+                    Atlikta: {habitsCompletedCount} / {visibleHabits.length}
+                  </p>
+                </div>
+              ) : (
               <div className="space-y-2">
                 <div className={getEffectiveCardSize('habits') === 'L' ? 'grid grid-cols-1 xl:grid-cols-2 gap-x-3 gap-y-1.5' : 'space-y-2'}>
                 {visibleHabits.map((habit) => {
@@ -2662,6 +2700,7 @@ export function TodaySection({
                   </div>
                 )}
               </div>
+              )
             )}
           </section>
 
@@ -2693,9 +2732,11 @@ export function TodaySection({
 
             {!collapsed.vision && (
               <>
-                <p className="text-[11px] -mt-1" style={{ color: 'var(--text-subtle)' }}>
-                  {getSeasonLabel(selectedMonth)} · Spustelėkite antraštę pilnam valdymui
-                </p>
+                {getEffectiveCardSize('vision') !== 'S' && (
+                  <p className="text-[11px] -mt-1" style={{ color: 'var(--text-subtle)' }}>
+                    {getSeasonLabel(selectedMonth)} · Spustelėkite antraštę pilnam valdymui
+                  </p>
+                )}
 
                 {visionFormOpen && (
                   <form
@@ -2746,14 +2787,36 @@ export function TodaySection({
                   >
                     + Įkelkite pirmą vizijos nuotrauką
                   </button>
+                ) : getEffectiveCardSize('vision') === 'S' ? (
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    {visionEntries.slice(0, 4).map(({ photo }) => (
+                      <button
+                        key={photo.id}
+                        type="button"
+                        onClick={() => setVisionLightbox(photo)}
+                        className="shrink-0 w-14 h-14 rounded-xl overflow-hidden border p-0.5 bg-white/95 cursor-pointer transition-transform hover:scale-105 shadow-sm"
+                        style={{ borderColor: photo.scope === 'bendras' ? 'var(--shared)' : 'var(--accent)' }}
+                        title={photo.caption}
+                      >
+                        <img src={photo.imageUrl} alt={photo.caption} className="w-full h-full object-cover rounded-lg block" />
+                      </button>
+                    ))}
+                    {visionEntries.length > 4 && (
+                      <button
+                        type="button"
+                        onClick={() => setExpandedCard('vision')}
+                        className="shrink-0 w-14 h-14 rounded-xl border text-xs font-bold flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)]"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                        title="Atidaryti visas vizijų nuotraukas"
+                      >
+                        +{visionEntries.length - 4}
+                      </button>
+                    )}
+                  </div>
                 ) : (
                   <div
                     className={`grid gap-2 ${
-                      getEffectiveCardSize('vision') === 'S'
-                        ? 'grid-cols-2'
-                        : getEffectiveCardSize('vision') === 'L'
-                          ? 'grid-cols-3 xl:grid-cols-4'
-                          : 'grid-cols-3'
+                      getEffectiveCardSize('vision') === 'L' ? 'grid-cols-3 xl:grid-cols-4' : 'grid-cols-3'
                     }`}
                   >
                     {visionEntries.map(({ month, photo }) => (
@@ -2811,6 +2874,43 @@ export function TodaySection({
             </div>
 
             {!collapsed.quote && (
+              getEffectiveCardSize('quote') === 'S' ? (
+                <div className="space-y-2">
+                  <blockquote
+                    className="pl-3 py-0.5 border-l-[3px] rounded-r-lg"
+                    style={{ borderColor: activeModeColor }}
+                  >
+                    <p
+                      className="font-sans not-italic text-xs font-semibold leading-snug line-clamp-2"
+                      style={{ color: 'var(--text)' }}
+                      title={activeQuote.text}
+                    >
+                      „{activeQuote.text}“
+                    </p>
+                  </blockquote>
+                  <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    <span className="truncate font-medium">— {activeQuote.author}</span>
+                    <div className="inline-flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setQuoteIdx((i) => i - 1)}
+                        className="p-0.5 rounded hover:text-[var(--accent)] cursor-pointer"
+                        title="Ankstesnė citata"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQuoteIdx((i) => i + 1)}
+                        className="p-0.5 rounded hover:text-[var(--accent)] cursor-pointer"
+                        title="Kita citata"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
@@ -2935,6 +3035,7 @@ export function TodaySection({
                   </div>
                 </div>
               </div>
+              )
             )}
           </section>
 
@@ -2954,6 +3055,43 @@ export function TodaySection({
             </div>
 
             {!collapsed.evening && (
+              getEffectiveCardSize('evening') === 'S' ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-3 gap-1">
+                    {PACE_OPTIONS.map((opt) => {
+                      const active = log.eveningPace === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updatePersonLog((prev) => ({ ...prev, eveningPace: opt.id }))}
+                          className="py-1 px-1 rounded-lg border text-[10.5px] font-medium cursor-pointer transition-colors truncate"
+                          style={{
+                            backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-elevated)',
+                            borderColor: active ? 'var(--accent)' : 'var(--border)',
+                            color: active ? 'var(--accent)' : 'var(--text-muted)',
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => updatePersonLog((prev) => ({ ...prev, eveningCompleted: !prev.eveningCompleted }))}
+                    className="w-full py-1.5 px-2.5 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                    style={{
+                      backgroundColor: log.eveningCompleted ? 'var(--rest-soft)' : 'var(--surface-soft)',
+                      borderColor: log.eveningCompleted ? 'var(--rest)' : 'var(--border-strong)',
+                      color: log.eveningCompleted ? 'var(--rest)' : 'var(--text)',
+                    }}
+                  >
+                    <Check className="w-3 h-3" />
+                    {log.eveningCompleted ? 'Užbaigta' : 'Užbaigti apžvalgą'}
+                  </button>
+                </div>
+              ) : (
               <div className="space-y-3">
                 <div className="space-y-1.5">
                   <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
@@ -3026,6 +3164,7 @@ export function TodaySection({
                   {log.eveningCompleted ? 'Dienos apžvalga užbaigta' : 'Užbaigti dienos apžvalgą'}
                 </button>
               </div>
+              )
             )}
           </section>
       </div>
