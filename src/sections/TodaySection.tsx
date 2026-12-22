@@ -11,10 +11,13 @@ import {
   Clock,
   Droplets,
   Edit3,
+  Eye,
+  EyeOff,
   Flame,
   GripVertical,
   Heart,
   ImagePlus,
+  LayoutGrid,
   Maximize2,
   Minus,
   Moon,
@@ -67,6 +70,19 @@ import {
   subscribeCurrentDeviceToPush,
   upsertPushSubscription,
 } from '../lib/pushNotifications';
+import {
+  ALL_TODAY_CARDS,
+  cloneDefaultLayout,
+  getCardDesktopGridClasses,
+  isDefaultDesktopLayout,
+  loadTodayDesktopLayout,
+  reorderCard,
+  saveTodayDesktopLayout,
+  shiftCard,
+  TodayCardId,
+  TodayCardSize,
+  TodayDesktopLayout,
+} from '../lib/todayLayout';
 import { useMobileBackClose } from '../hooks/useMobileBackClose';
 import { ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 import { MiniCalendarPopover } from '../components/MiniCalendarPopover';
@@ -291,6 +307,239 @@ export function TodaySection({
   }, [collapsed]);
 
   const toggleCollapse = (key: string) => setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  // Kompiuterio išdėstymo redagavimas (S / M / L dydžiai + pertempimas vietomis, saugoma tik šiame kompiuteryje)
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1280px)').matches : false
+  );
+  const [desktopLayout, setDesktopLayout] = useState<TodayDesktopLayout>(() => loadTodayDesktopLayout());
+  const [layoutEditMode, setLayoutEditMode] = useState(false);
+  const [dragCardId, setDragCardId] = useState<TodayCardId | null>(null);
+  const [dragOverCardId, setDragOverCardId] = useState<TodayCardId | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1280px)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    saveTodayDesktopLayout(desktopLayout);
+  }, [desktopLayout]);
+
+  useEffect(() => {
+    if (!layoutEditMode) {
+      setDragCardId(null);
+      setDragOverCardId(null);
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLayoutEditMode(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [layoutEditMode]);
+
+  const handleSetCardSize = (cardId: TodayCardId, size: TodayCardSize) => {
+    setDesktopLayout((prev) => ({
+      ...prev,
+      sizes: { ...prev.sizes, [cardId]: size },
+    }));
+  };
+
+  const handleHideCard = (cardId: TodayCardId) => {
+    setDesktopLayout((prev) => {
+      const visibleCount = prev.order.filter((id) => !prev.hidden.includes(id)).length;
+      if (visibleCount <= 1 || prev.hidden.includes(cardId)) return prev;
+      return { ...prev, hidden: [...prev.hidden, cardId] };
+    });
+  };
+
+  const handleShowCard = (cardId: TodayCardId) => {
+    setDesktopLayout((prev) => ({
+      ...prev,
+      hidden: prev.hidden.filter((id) => id !== cardId),
+    }));
+  };
+
+  const handleShiftCard = (cardId: TodayCardId, delta: -1 | 1) => {
+    setDesktopLayout((prev) => ({
+      ...prev,
+      order: shiftCard(prev.order, cardId, delta),
+    }));
+  };
+
+  const handleDropCard = (draggedId: TodayCardId, targetId: TodayCardId) => {
+    if (draggedId === targetId) return;
+    setDesktopLayout((prev) => ({
+      ...prev,
+      order: reorderCard(prev.order, draggedId, targetId),
+    }));
+  };
+
+  const handleResetDesktopLayout = () => {
+    setDesktopLayout(cloneDefaultLayout());
+  };
+
+  const getEffectiveCardSize = (cardId: TodayCardId): TodayCardSize =>
+    isDesktop ? desktopLayout.sizes[cardId] : 'M';
+
+  const MOBILE_DEFAULT_ORDER: TodayCardId[] = [
+    'timeFrames',
+    'progress',
+    'focuses',
+    'habits',
+    'vision',
+    'quote',
+    'evening',
+  ];
+
+  const getCardWrapperProps = (cardId: TodayCardId, extraSpacing = 'space-y-3') => {
+    const size = getEffectiveCardSize(cardId);
+    const isHiddenOnDesktop = isDesktop && desktopLayout.hidden.includes(cardId);
+    const gridClasses = getCardDesktopGridClasses(cardId, size, Boolean(collapsed[cardId]));
+    const padClasses = isDesktop && size === 'S' ? 'p-3.5' : 'p-4 sm:p-5';
+    const orderIndex = isDesktop
+      ? desktopLayout.order.indexOf(cardId)
+      : MOBILE_DEFAULT_ORDER.indexOf(cardId);
+    const isDragging = layoutEditMode && dragCardId === cardId;
+    const isDropTarget = layoutEditMode && dragCardId !== null && dragCardId !== cardId && dragOverCardId === cardId;
+
+    return {
+      draggable: layoutEditMode && isDesktop,
+      onDragStart: (e: React.DragEvent<HTMLElement>) => {
+        if (!layoutEditMode || !isDesktop) return;
+        setDragCardId(cardId);
+        e.dataTransfer.setData('application/x-today-card', cardId);
+        e.dataTransfer.effectAllowed = 'move';
+      },
+      onDragOver: (e: React.DragEvent<HTMLElement>) => {
+        if (!layoutEditMode || !dragCardId || dragCardId === cardId) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (dragOverCardId !== cardId) setDragOverCardId(cardId);
+      },
+      onDragLeave: (e: React.DragEvent<HTMLElement>) => {
+        if (!layoutEditMode) return;
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dragOverCardId === cardId) {
+          setDragOverCardId(null);
+        }
+      },
+      onDrop: (e: React.DragEvent<HTMLElement>) => {
+        if (!layoutEditMode) return;
+        e.preventDefault();
+        const droppedCard = (e.dataTransfer.getData('application/x-today-card') || dragCardId) as TodayCardId | null;
+        if (droppedCard && droppedCard !== cardId) {
+          handleDropCard(droppedCard, cardId);
+        }
+        setDragCardId(null);
+        setDragOverCardId(null);
+      },
+      onDragEnd: () => {
+        setDragCardId(null);
+        setDragOverCardId(null);
+      },
+      style: {
+        order: orderIndex >= 0 ? orderIndex : 0,
+        borderColor: isDropTarget
+          ? 'var(--accent)'
+          : layoutEditMode && isDesktop
+            ? 'color-mix(in srgb, var(--accent) 42%, var(--border))'
+            : undefined,
+      } as React.CSSProperties,
+      className: `card ${padClasses} ${extraSpacing} min-w-0 transition-all duration-200 ${gridClasses} ${
+        isHiddenOnDesktop ? 'hidden' : ''
+      } ${layoutEditMode && isDesktop ? 'cursor-grab active:cursor-grabbing border-dashed' : ''} ${
+        isDragging ? 'opacity-45 scale-[0.98]' : ''
+      } ${isDropTarget ? 'ring-2 ring-[var(--accent)] scale-[1.01]' : ''}`,
+    };
+  };
+
+  const renderCardEditToolbar = (cardId: TodayCardId) => {
+    if (!layoutEditMode || !isDesktop) return null;
+    const size = desktopLayout.sizes[cardId];
+    const visibleOrder = desktopLayout.order.filter((id) => !desktopLayout.hidden.includes(id));
+    const idx = visibleOrder.indexOf(cardId);
+    const canHide = visibleOrder.length > 1;
+
+    return (
+      <div
+        className="hidden xl:flex items-center justify-between gap-2 pb-2 mb-1 border-b"
+        style={{ borderColor: 'var(--border)' }}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="inline-flex items-center gap-1 text-[10.5px] font-semibold" style={{ color: 'var(--accent)' }}>
+          <GripVertical className="w-3.5 h-3.5 shrink-0" />
+          <span>Tempti</span>
+          <div className="inline-flex items-center gap-0.5 ml-1">
+            <button
+              type="button"
+              disabled={idx <= 0}
+              onClick={() => handleShiftCard(cardId, -1)}
+              className="w-5 h-5 rounded-md border flex items-center justify-center cursor-pointer disabled:opacity-30 hover:bg-[var(--surface-hover)]"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+              title="Perkelti kairėn / aukštyn"
+            >
+              <ChevronLeft className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              disabled={idx < 0 || idx >= visibleOrder.length - 1}
+              onClick={() => handleShiftCard(cardId, 1)}
+              className="w-5 h-5 rounded-md border flex items-center justify-center cursor-pointer disabled:opacity-30 hover:bg-[var(--surface-hover)]"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+              title="Perkelti dešinėn / žemyn"
+            >
+              <ChevronRight className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+
+        <div className="inline-flex items-center gap-1.5">
+          <div
+            className="inline-flex items-center rounded-lg p-0.5 border gap-0.5"
+            style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)' }}
+            title="Pasirinkti kortelės dydį"
+          >
+            {(['S', 'M', 'L'] as TodayCardSize[]).map((s) => {
+              const active = size === s;
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => handleSetCardSize(cardId, s)}
+                  className="px-2 py-0.5 rounded-md text-[10.5px] font-extrabold cursor-pointer transition-colors"
+                  style={{
+                    backgroundColor: active ? 'var(--accent)' : 'transparent',
+                    color: active ? 'var(--accent-contrast)' : 'var(--text-muted)',
+                  }}
+                >
+                  {s}
+                </button>
+              );
+            })}
+          </div>
+          {canHide && (
+            <button
+              type="button"
+              onClick={() => handleHideCard(cardId)}
+              className="w-6 h-6 rounded-lg border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)]"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+              title="Paslėpti kortelę šiame kompiuteryje"
+              aria-label="Paslėpti kortelę"
+            >
+              <EyeOff className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   // Partnerio tylus motyvacinis pranešimas + tiesioginės žinutės (priminimai vienas kitam)
   const [bannerDismissed, setBannerDismissed] = useState(false);
@@ -1269,6 +1518,36 @@ export function TodaySection({
               <BellRing className="w-3 h-3" style={{ color: pingSentNotice ? 'var(--rest)' : 'var(--shared)' }} />
               {pingSentNotice ?? `Priminimas: ${partnerName}`}
             </button>
+            <button
+              type="button"
+              onClick={() => setLayoutEditMode((m) => !m)}
+              className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer transition-all hover:bg-[var(--surface-hover)] active:scale-95"
+              style={{
+                backgroundColor: layoutEditMode ? 'var(--accent)' : 'var(--surface-soft)',
+                borderColor: layoutEditMode ? 'var(--accent)' : 'var(--border)',
+                color: layoutEditMode ? 'var(--accent-contrast)' : 'var(--text-muted)',
+              }}
+              title="Keisti kortelių dydžius (S / M / L) ir vietą šiame kompiuteryje"
+            >
+              {layoutEditMode ? <Check className="w-3 h-3" /> : <LayoutGrid className="w-3 h-3" style={{ color: 'var(--accent)' }} />}
+              {layoutEditMode ? 'Baigti redagavimą' : 'Redaguoti išdėstymą'}
+            </button>
+            {layoutEditMode && !isDefaultDesktopLayout(desktopLayout) && (
+              <button
+                type="button"
+                onClick={handleResetDesktopLayout}
+                className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
+                style={{
+                  backgroundColor: 'var(--surface-soft)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text-muted)',
+                }}
+                title="Grąžinti pradinį kortelių išdėstymą"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Atstatyti pradinį
+              </button>
+            )}
           </div>
           <h2 className="font-sans text-2xl sm:text-[30px] font-extrabold tracking-[-0.025em] leading-tight mt-1">
             {formatLithuanianDate(selectedDate)}
@@ -1419,10 +1698,53 @@ export function TodaySection({
         );
       })()}
 
-      {/* 3 STULPELIŲ „ŠIANDIENA“ DARBALAUKIS (visos antraštės apibrauktos -> atveria 85% langą, + sutraukimas su –) */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.34fr)_minmax(0,1.05fr)_minmax(0,1.11fr)] gap-5 items-start">
-        {/* 1 STULPELIS: DIENOS PLANAS (Rytas / Diena / Vakaras + pertempimas pele) */}
-        <section className="card p-4 sm:p-5 space-y-3.5 min-w-0">
+      {/* Kompiuterio išdėstymo redagavimo juosta (rodoma tik paspaudus „Redaguoti išdėstymą“) */}
+      {layoutEditMode && isDesktop && (
+        <div
+          className="hidden xl:flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border text-xs animate-fade-in"
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--accent-soft) 55%, var(--surface))',
+            borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))',
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <LayoutGrid className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+            <span>
+              <strong>Išdėstymo redagavimas</strong> (tik šiame kompiuteryje): tempkite korteles, kad sukeistumėte vietomis, arba rinkitės dydį <strong>S / M / L</strong>.
+            </span>
+          </div>
+          {desktopLayout.hidden.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span style={{ color: 'var(--text-muted)' }}>Paslėptos:</span>
+              {desktopLayout.hidden.map((hiddenId) => {
+                const meta = ALL_TODAY_CARDS.find((c) => c.id === hiddenId);
+                return (
+                  <button
+                    key={hiddenId}
+                    type="button"
+                    onClick={() => handleShowCard(hiddenId)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer hover:bg-[var(--surface-hover)]"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      borderColor: 'var(--border-strong)',
+                      color: 'var(--text)',
+                    }}
+                  >
+                    <Eye className="w-3 h-3" style={{ color: 'var(--accent)' }} />
+                    {meta?.label ?? hiddenId}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 12 STULPELIŲ „ŠIANDIENA“ DARBALAUKIS (kompiuteryje S/M/L dydžiai ir pertempimas, telefone švarus 1 stulpelis) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 xl:grid-flow-dense gap-5 items-start">
+        {/* DIENOS PLANAS (Rytas / Diena / Vakaras + pertempimas pele) */}
+        <section {...getCardWrapperProps('timeFrames', 'space-y-3.5')}>
+          {renderCardEditToolbar('timeFrames')}
           <div className="flex items-center justify-between gap-2">
             {renderCardHeaderButton('timeFrames', 'Dienos planas')}
             <button
@@ -1644,8 +1966,10 @@ export function TodaySection({
                             return (
                               <div
                                 key={task.id}
-                                draggable
+                                draggable={!layoutEditMode}
                                 onDragStart={(e) => {
+                                  if (layoutEditMode) return;
+                                  e.stopPropagation();
                                   setDragTaskId(task.id);
                                   e.dataTransfer.setData('text/plain', task.id);
                                   e.dataTransfer.effectAllowed = 'move';
@@ -1983,31 +2307,82 @@ export function TodaySection({
           )}
         </section>
 
-        {/* 2 STULPELIS: ŠIANDIENOS PROGRESAS + DIENOS FOKUSAI + ĮPROČIŲ FORMAVIMAS */}
-        <div className="space-y-5 min-w-0">
-          {/* Šiandienos progresas */}
-          <section className="card p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              {renderCardHeaderButton(
-                'progress',
-                <>
-                  Progresas · <span style={{ color: activeModeColor }}>{viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}</span>
-                </>
-              )}
-              <button
-                type="button"
-                onClick={() => toggleCollapse('progress')}
-                className="w-6 h-6 rounded-lg border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)] shrink-0"
-                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-                title={collapsed.progress ? 'Išskleisti' : 'Sutraukti'}
-              >
-                {collapsed.progress ? <Plus className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
-              </button>
-            </div>
+        {/* ŠIANDIENOS PROGRESAS */}
+        <section {...getCardWrapperProps('progress', getEffectiveCardSize('progress') === 'S' ? 'space-y-2' : 'space-y-3')}>
+          {renderCardEditToolbar('progress')}
+          <div className="flex items-center justify-between gap-2">
+            {renderCardHeaderButton(
+              'progress',
+              <>
+                Progresas · <span style={{ color: activeModeColor }}>{viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}</span>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => toggleCollapse('progress')}
+              className="w-6 h-6 rounded-lg border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)] shrink-0"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+              title={collapsed.progress ? 'Išskleisti' : 'Sutraukti'}
+            >
+              {collapsed.progress ? <Plus className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
+            </button>
+          </div>
 
-            {!collapsed.progress && (
-              <div className="flex flex-col items-center justify-center py-2 space-y-3">
-                <div className="relative w-32 h-32">
+          {!collapsed.progress && (() => {
+            const progressSize = getEffectiveCardSize('progress');
+            if (progressSize === 'S') {
+              const miniR = 24;
+              const miniCirc = 2 * Math.PI * miniR;
+              const miniOffset = miniCirc - (progressPct / 100) * miniCirc;
+              return (
+                <div className="flex items-center gap-3.5 py-0.5">
+                  <div className="relative w-16 h-16 shrink-0">
+                    <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+                      <circle cx="32" cy="32" r={miniR} fill="none" stroke="var(--border-strong)" strokeWidth="6" />
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r={miniR}
+                        fill="none"
+                        stroke={activeModeColor}
+                        strokeWidth="6"
+                        strokeLinecap="round"
+                        strokeDasharray={miniCirc}
+                        strokeDashoffset={miniOffset}
+                        style={{ transition: 'stroke-dashoffset 550ms cubic-bezier(0.22, 1, 0.36, 1)' }}
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className="text-sm font-extrabold tabular-nums leading-none" style={{ color: activeModeColor }}>
+                        {progressPct}%
+                      </span>
+                    </div>
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-xs font-semibold leading-snug">
+                      {progressTotalCount === 0
+                        ? 'Dar nėra užduočių'
+                        : `${progressDoneCount} iš ${progressTotalCount} atlikta`}
+                    </p>
+                    <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      {progressTotalCount === 0
+                        ? `„${viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}“ sąrašas tuščias`
+                        : progressTotalCount - progressDoneCount === 0
+                          ? 'Viskas atlikta!'
+                          : `Liko: ${progressTotalCount - progressDoneCount}`}
+                    </p>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                className={`flex items-center justify-center py-2 ${
+                  progressSize === 'L' ? 'flex-row gap-6 px-3' : 'flex-col space-y-3'
+                }`}
+              >
+                <div className="relative w-32 h-32 shrink-0">
                   <svg className="w-32 h-32 -rotate-90" viewBox="0 0 120 120">
                     <circle cx="60" cy="60" r={ringR} fill="none" stroke="var(--border-strong)" strokeWidth="8" />
                     <circle
@@ -2035,20 +2410,40 @@ export function TodaySection({
                     </span>
                   </div>
                 </div>
-                <p className="text-xs sm:text-sm font-medium text-center">
-                  {progressTotalCount === 0
-                    ? viewMode === 'musu'
-                      ? `Dar nėra „${scopeLabels.bendras}“ užduočių šiai dienai`
-                      : `Dar nėra „${scopeLabels.as}“ užduočių šiai dienai`
-                    : `${progressDoneCount} iš ${progressTotalCount} „${viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}“ užduočių įvykdyta`}
-                </p>
+                <div className={progressSize === 'L' ? 'space-y-2 text-left' : 'text-center'}>
+                  <p className="text-xs sm:text-sm font-medium">
+                    {progressTotalCount === 0
+                      ? viewMode === 'musu'
+                        ? `Dar nėra „${scopeLabels.bendras}“ užduočių šiai dienai`
+                        : `Dar nėra „${scopeLabels.as}“ užduočių šiai dienai`
+                      : `${progressDoneCount} iš ${progressTotalCount} „${viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}“ užduočių įvykdyta`}
+                  </p>
+                  {progressSize === 'L' && (
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      <span
+                        className="px-2.5 py-1 rounded-xl border font-semibold tabular-nums"
+                        style={{ backgroundColor: 'var(--rest-soft)', borderColor: 'var(--rest)', color: 'var(--rest)' }}
+                      >
+                        Atlikta: {progressDoneCount}
+                      </span>
+                      <span
+                        className="px-2.5 py-1 rounded-xl border font-semibold tabular-nums"
+                        style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                      >
+                        Liko: {Math.max(0, progressTotalCount - progressDoneCount)}
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
-            )}
-          </section>
+            );
+          })()}
+        </section>
 
-          {/* Dienos fokusai (maks. 3) */}
-          <section className="card p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
+        {/* DIENOS FOKUSAI (maks. 3) */}
+        <section {...getCardWrapperProps('focuses', 'space-y-3')}>
+          {renderCardEditToolbar('focuses')}
+          <div className="flex items-center justify-between gap-2">
               {renderCardHeaderButton('focuses', 'Dienos fokusai', <Target className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--shared)' }} />)}
               <div className="flex items-center gap-2 shrink-0">
                 <span className="text-xs font-semibold tabular-nums" style={{ color: 'var(--text-muted)' }}>
@@ -2134,8 +2529,9 @@ export function TodaySection({
             )}
           </section>
 
-          {/* Įpročių formavimas */}
-          <section className="card p-4 sm:p-5 space-y-3">
+          {/* ĮPROČIŲ FORMAVIMAS */}
+          <section {...getCardWrapperProps('habits', 'space-y-3')}>
+            {renderCardEditToolbar('habits')}
             <div className="flex items-center justify-between gap-2">
               {renderCardHeaderButton('habits', 'Įpročių formavimas', <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--rest)' }} />)}
               <button
@@ -2150,6 +2546,7 @@ export function TodaySection({
 
             {!collapsed.habits && (
               <div className="space-y-2">
+                <div className={getEffectiveCardSize('habits') === 'L' ? 'grid grid-cols-1 xl:grid-cols-2 gap-x-3 gap-y-1.5' : 'space-y-2'}>
                 {visibleHabits.map((habit) => {
                   const targetL = habit.waterTargetL ?? 2;
                   const done = habit.isWater ? waterLiters >= targetL : Boolean(habitsDoneMap[habit.id]);
@@ -2223,6 +2620,7 @@ export function TodaySection({
                     </div>
                   );
                 })}
+                </div>
 
                 {habitFormOpen ? (
                   <form onSubmit={handleAddHabit} className="space-y-2 pt-1 animate-fade-in">
@@ -2266,12 +2664,10 @@ export function TodaySection({
               </div>
             )}
           </section>
-        </div>
 
-        {/* 3 STULPELIS: VIZIJŲ LENTA + DIENOS CITATA & MINTIS + VAKARINĖ DIENOS APŽVALGA */}
-        <div className="space-y-5 min-w-0">
-          {/* Mano / Mūsų vizijų lenta (apibraukta antraštė -> atveria 85% langą su pilnu nuotraukų tvarkymu ir trynimu!) */}
-          <section className="card p-4 sm:p-5 space-y-3">
+          {/* MANO / MŪSŲ VIZIJŲ LENTA (apibraukta antraštė -> atveria 85% langą su pilnu nuotraukų tvarkymu ir trynimu!) */}
+          <section {...getCardWrapperProps('vision', 'space-y-3')}>
+            {renderCardEditToolbar('vision')}
             <div className="flex items-center justify-between gap-2">
               {renderCardHeaderButton('vision', viewMode === 'musu' ? `${scopeLabels.bendras} vizijų lenta` : 'Mano vizijų lenta')}
               <div className="flex items-center gap-1 shrink-0">
@@ -2351,7 +2747,15 @@ export function TodaySection({
                     + Įkelkite pirmą vizijos nuotrauką
                   </button>
                 ) : (
-                  <div className="grid grid-cols-3 gap-2">
+                  <div
+                    className={`grid gap-2 ${
+                      getEffectiveCardSize('vision') === 'S'
+                        ? 'grid-cols-2'
+                        : getEffectiveCardSize('vision') === 'L'
+                          ? 'grid-cols-3 xl:grid-cols-4'
+                          : 'grid-cols-3'
+                    }`}
+                  >
                     {visionEntries.map(({ month, photo }) => (
                       <div
                         key={photo.id}
@@ -2391,8 +2795,9 @@ export function TodaySection({
             )}
           </section>
 
-          {/* Dienos citata ir mintis */}
-          <section className="card p-4 sm:p-5 space-y-3">
+          {/* DIENOS CITATA IR MINTIS */}
+          <section {...getCardWrapperProps('quote', 'space-y-3')}>
+            {renderCardEditToolbar('quote')}
             <div className="flex items-center justify-between gap-2">
               {renderCardHeaderButton('quote', 'Dienos citata ir mintis', <Quote className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />)}
               <button
@@ -2479,7 +2884,9 @@ export function TodaySection({
                   style={{ borderColor: activeModeColor }}
                 >
                   <p
-                    className="font-sans not-italic text-[15px] sm:text-base font-semibold leading-relaxed tracking-[-0.01em]"
+                    className={`font-sans not-italic font-semibold leading-relaxed tracking-[-0.01em] ${
+                      getEffectiveCardSize('quote') === 'S' ? 'text-sm' : 'text-[15px] sm:text-base'
+                    }`}
                     style={{ color: 'var(--text)' }}
                   >
                     „{activeQuote.text}“
@@ -2531,8 +2938,9 @@ export function TodaySection({
             )}
           </section>
 
-          {/* Vakarinė dienos apžvalga */}
-          <section className="card p-4 sm:p-5 space-y-3">
+          {/* VAKARINĖ DIENOS APŽVALGA */}
+          <section {...getCardWrapperProps('evening', 'space-y-3')}>
+            {renderCardEditToolbar('evening')}
             <div className="flex items-center justify-between gap-2">
               {renderCardHeaderButton('evening', 'Vakarinė apžvalga', <Moon className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />)}
               <button
@@ -2579,7 +2987,7 @@ export function TodaySection({
                     Kas šiandien pavyko geriausiai?
                   </label>
                   <textarea
-                    rows={2}
+                    rows={getEffectiveCardSize('evening') === 'S' ? 1 : 2}
                     value={log.eveningBestWin ?? ''}
                     onChange={(e) => updatePersonLog((prev) => ({ ...prev, eveningBestWin: e.target.value }))}
                     placeholder="Trumpai užfiksuokite dienos pergalę..."
@@ -2620,7 +3028,6 @@ export function TodaySection({
               </div>
             )}
           </section>
-        </div>
       </div>
 
       {/* Didelis 85–90% ekrano langas paspaudus bet kurios kortelės antraštę */}
