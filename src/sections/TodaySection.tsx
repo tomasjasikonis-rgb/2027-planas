@@ -735,7 +735,13 @@ export function TodaySection({
   }, []);
 
   // Tikriname TIKROS šiandienos priminimų laikrodį kas 10 sek. (tik mano asmeninėms + bendroms Mūsų užduotims)
+  // Jei šiame įrenginyje jau aktyvus serverio Web Push, papildomo vietinio telefono pranešimo nebesiunčiame,
+  // kad Android / MacroDroid niekada negautų 2 pranešimų ir nesusidubliuotų žadintuvai.
   useEffect(() => {
+    const myPushSubs = data.pushSubscriptions?.[role] ?? [];
+    const hasServerPushOnThisDevice = Boolean(
+      devicePushEndpoint && myPushSubs.some((s) => s.endpoint === devicePushEndpoint)
+    );
     const checkReminders = () => {
       const now = new Date();
       const realTodayKey = getDefault2027Today();
@@ -748,11 +754,13 @@ export function TodaySection({
           if (!firedRemindersRef.current.has(fireKey)) {
             firedRemindersRef.current.add(fireKey);
             setActiveReminderBanner({ id: t.id, text: t.text, time: hhmm });
-            playGentleChime(true);
-            showLocalPhoneNotification(`⏰ Priminimas · ${hhmm}`, t.text, {
-              urgent: true,
-              tag: `task-rem-${realTodayKey}-${t.id}-${hhmm}`,
-            });
+            if (!hasServerPushOnThisDevice) {
+              playGentleChime(true);
+              showLocalPhoneNotification(`⏰ Priminimas · ${hhmm}`, t.text, {
+                urgent: true,
+                tag: `task-rem-${realTodayKey}-${t.id}-${hhmm}`,
+              });
+            }
             break;
           }
         }
@@ -761,7 +769,7 @@ export function TodaySection({
     checkReminders();
     const timer = window.setInterval(checkReminders, 10000);
     return () => window.clearInterval(timer);
-  }, [data.days, role]);
+  }, [data.days, data.pushSubscriptions, devicePushEndpoint, role]);
 
   const showUndoToast = (message: string, restore: () => void) => {
     if (undoIntervalRef.current) window.clearInterval(undoIntervalRef.current);

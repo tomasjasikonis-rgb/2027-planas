@@ -129,7 +129,7 @@ export function showLocalPhoneNotification(
     icon: '/pwa-192x192.png',
     badge: '/pwa-192x192.png',
     tag,
-    renotify: true,
+    renotify: !options?.tag,
     requireInteraction: true,
     silent: false,
     vibrate: vibratePattern,

@@ -78,7 +78,7 @@ self.addEventListener('push', (event: PushEvent) => {
     icon: '/pwa-192x192.png',
     badge: '/pwa-192x192.png',
     tag,
-    renotify: true,
+    renotify: !tag.startsWith('task-rem-'),
     requireInteraction: true,
     silent: false,
     vibrate: isUrgent ? [450, 120, 450, 120, 450, 120, 600] : [260, 100, 260, 100, 340],
