@@ -265,7 +265,7 @@ export default async function handler(req, res) {
 
       const prefix =
         task.priority === 'skubu'
-          ? '🔴 LABAI SKUBU'
+          ? '⏰ 🔴 LABAI SKUBU'
           : task.priority === 'butina'
             ? '⏰ Būtina'
             : '⏰ Priminimas';
