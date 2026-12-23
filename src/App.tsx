@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { NavSection, PersonRole, PushSubscriptionRecord, ViewMode, VisibilityScope } from './types';
+import { NavSection, PeriodicReminderSettings, PersonRole, PushSubscriptionRecord, ViewMode, VisibilityScope } from './types';
 import { getDefault2027Today, getWeekKeyForDate, parseDateKey } from './lib/dates2027';
 import { removePushEndpoints, upsertPushSubscription } from './lib/pushNotifications';
 import { getScopeLabels } from './lib/storage';
@@ -259,6 +259,15 @@ export function App() {
           updateData((prev) => ({
             ...prev,
             pushSubscriptions: removePushEndpoints(prev.pushSubscriptions, targetRole, endpoints),
+          }))
+        }
+        onUpdatePeriodicReminder={(targetRole: PersonRole, nextSettings: PeriodicReminderSettings) =>
+          updateData((prev) => ({
+            ...prev,
+            periodicReminderByPerson: {
+              ...(prev.periodicReminderByPerson ?? {}),
+              [targetRole]: nextSettings,
+            },
           }))
         }
       />

@@ -254,6 +254,16 @@ export interface PushSubscriptionRecord {
   updatedAt: string;
 }
 
+export type PeriodicReminderFilter = 'important' | 'all';
+
+export interface PeriodicReminderSettings {
+  enabled: boolean;
+  intervalHours: 1 | 2 | 3 | 4;
+  startHour: number;
+  endHour: number;
+  filter: PeriodicReminderFilter;
+}
+
 export interface AppData {
   version: number;
   isDemoData: boolean;
@@ -283,6 +293,7 @@ export interface AppData {
   partnerCheersSent?: Record<string, boolean>;
   partnerPings?: PartnerPing[];
   pushSubscriptions?: Partial<Record<PersonRole, PushSubscriptionRecord[]>>;
+  periodicReminderByPerson?: Partial<Record<PersonRole, PeriodicReminderSettings>>;
 }
 
 export type SyncStatus = 'local' | 'connecting' | 'synced' | 'offline' | 'error';

@@ -1,4 +1,12 @@
-import { AppData, ColorMode, PersonRole, SyncConfig, ThemeId, VisibilityScope } from '../types';
+import {
+  AppData,
+  ColorMode,
+  PeriodicReminderSettings,
+  PersonRole,
+  SyncConfig,
+  ThemeId,
+  VisibilityScope,
+} from '../types';
 import { createDemoAppData, createEmptyAppData, DEFAULT_CUSTOM_QUOTES, DEFAULT_HABITS } from './demoData';
 
 export const DEFAULT_SCOPE_LABELS: Record<VisibilityScope, string> = {
@@ -249,6 +257,7 @@ export function loadAppData(): AppData {
               : [],
           partnerCheersSent: parsed.partnerCheersSent ?? {},
           pushSubscriptions: parsed.pushSubscriptions ?? {},
+          periodicReminderByPerson: parsed.periodicReminderByPerson ?? {},
         } as AppData;
       }
     }
@@ -280,5 +289,40 @@ export function getScopeLabels(data: AppData): Record<VisibilityScope, string> {
   return {
     as: data.scopeLabels?.as?.trim() || DEFAULT_SCOPE_LABELS.as,
     bendras: data.scopeLabels?.bendras?.trim() || DEFAULT_SCOPE_LABELS.bendras,
+  };
+}
+
+export const DEFAULT_PERIODIC_REMINDER_SETTINGS: PeriodicReminderSettings = {
+  enabled: true,
+  intervalHours: 2,
+  startHour: 9,
+  endHour: 21,
+  filter: 'important',
+};
+
+export function getPeriodicReminderSettings(
+  data: AppData,
+  role: PersonRole
+): PeriodicReminderSettings {
+  const raw = data.periodicReminderByPerson?.[role];
+  const interval = raw?.intervalHours;
+  const startHour =
+    typeof raw?.startHour === 'number' && Number.isFinite(raw.startHour)
+      ? Math.max(0, Math.min(23, Math.floor(raw.startHour)))
+      : DEFAULT_PERIODIC_REMINDER_SETTINGS.startHour;
+  const rawEnd =
+    typeof raw?.endHour === 'number' && Number.isFinite(raw.endHour)
+      ? Math.max(0, Math.min(23, Math.floor(raw.endHour)))
+      : DEFAULT_PERIODIC_REMINDER_SETTINGS.endHour;
+  const endHour = Math.max(startHour, rawEnd);
+  return {
+    enabled: typeof raw?.enabled === 'boolean' ? raw.enabled : DEFAULT_PERIODIC_REMINDER_SETTINGS.enabled,
+    intervalHours:
+      interval === 1 || interval === 2 || interval === 3 || interval === 4
+        ? interval
+        : DEFAULT_PERIODIC_REMINDER_SETTINGS.intervalHours,
+    startHour,
+    endHour,
+    filter: raw?.filter === 'all' ? 'all' : 'important',
   };
 }

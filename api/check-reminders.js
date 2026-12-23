@@ -6,8 +6,66 @@ const DEFAULT_PROJECT_ID = 'planeris-a8e96';
 const DEFAULT_ROOM = 'SPRENDIMAI';
 const DEFAULT_TIMEZONE = 'Europe/Vilnius';
 const MATCH_WINDOW_MINUTES = 1;
+const NUDGE_WINDOW_MINUTES = 2;
 const SENT_RETENTION_MS = 72 * 60 * 60 * 1000;
 const warmSentCache = new Map();
+
+function getPeriodicSettingsForRole(appData, role) {
+  const raw = appData?.periodicReminderByPerson?.[role];
+  const interval = raw?.intervalHours;
+  const startHour =
+    typeof raw?.startHour === 'number' && Number.isFinite(raw.startHour)
+      ? Math.max(0, Math.min(23, Math.floor(raw.startHour)))
+      : 9;
+  const rawEnd =
+    typeof raw?.endHour === 'number' && Number.isFinite(raw.endHour)
+      ? Math.max(0, Math.min(23, Math.floor(raw.endHour)))
+      : 21;
+  return {
+    enabled: typeof raw?.enabled === 'boolean' ? raw.enabled : true,
+    intervalHours: interval === 1 || interval === 2 || interval === 3 || interval === 4 ? interval : 2,
+    startHour,
+    endHour: Math.max(startHour, rawEnd),
+    filter: raw?.filter === 'all' ? 'all' : 'important',
+  };
+}
+
+function findMatchedPeriodicSlot(settings, minutesOfDay) {
+  if (!settings.enabled) return null;
+  for (let h = settings.startHour; h <= settings.endHour; h += settings.intervalHours) {
+    const slotMin = h * 60;
+    const diff = minutesOfDay - slotMin;
+    if (diff >= 0 && diff <= NUDGE_WINDOW_MINUTES) {
+      return `${String(h).padStart(2, '0')}:00`;
+    }
+  }
+  return null;
+}
+
+function formatNudgeTitle(count, importantOnly) {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) {
+    return importantOnly ? `📋 Liko ${count} svarbus darbas` : `📋 Liko ${count} nepadarytas darbas`;
+  }
+  if (mod10 >= 2 && mod10 <= 9 && (mod100 < 10 || mod100 >= 20)) {
+    return importantOnly ? `📋 Liko ${count} svarbūs darbai` : `📋 Liko ${count} nepadaryti darbai`;
+  }
+  return importantOnly ? `📋 Liko ${count} svarbių darbų` : `📋 Liko ${count} nepadarytų darbų`;
+}
+
+function formatNudgeBody(tasks) {
+  const rank = (p) => (p === 'skubu' ? 0 : p === 'butina' ? 1 : 2);
+  const sorted = [...tasks].sort((a, b) => rank(a.priority) - rank(b.priority));
+  const preview = sorted.slice(0, 3).map((t) => {
+    const icon = t.priority === 'skubu' ? '🔴 ' : t.priority === 'butina' ? '⚡ ' : '• ';
+    // Niekada neįtraukiame ⏰ ženklo į paprastus periodinius pranešimus, kad neaktyvuotų MacroDroid žadintuvo
+    const cleanText = String(t.text || '').replace(/⏰/g, '').trim();
+    return `${icon}${cleanText}`;
+  });
+  const extra = sorted.length > 3 ? ` (+${sorted.length - 3})` : '';
+  return `${preview.join(' · ')}${extra}`.slice(0, 240);
+}
 
 const ALLOWED_PUSH_HOSTS = [
   'fcm.googleapis.com',
@@ -226,7 +284,34 @@ export default async function handler(req, res) {
       return diff >= 0 && diff <= MATCH_WINDOW_MINUTES;
     });
 
-    if (dueTasks.length === 0) {
+    const subsByRole = {
+      as: collectValidSubs(appData.pushSubscriptions?.as),
+      partneris: collectValidSubs(appData.pushSubscriptions?.partneris),
+    };
+
+    const dueNudges = [];
+    for (const role of ['as', 'partneris']) {
+      if (subsByRole[role].length === 0) continue;
+      const settings = getPeriodicSettingsForRole(appData, role);
+      const slotHHMM = findMatchedPeriodicSlot(settings, nowParts.minutesOfDay);
+      if (!slotHHMM) continue;
+
+      const pendingForRole = dayTasks.filter((task) => {
+        if (!task || task.done || !task.text) return false;
+        const belongs = task.scope === 'bendras' || (task.scope === 'as' && task.owner === role);
+        if (!belongs) return false;
+        if (settings.filter === 'important') {
+          return task.priority === 'butina' || task.priority === 'skubu';
+        }
+        return true;
+      });
+
+      if (pendingForRole.length > 0) {
+        dueNudges.push({ role, slotHHMM, settings, tasks: pendingForRole });
+      }
+    }
+
+    if (dueTasks.length === 0 && dueNudges.length === 0) {
       return res.status(200).json({
         ok: true,
         room: roomCode,
@@ -234,6 +319,7 @@ export default async function handler(req, res) {
         hhmm: nowParts.hhmm,
         checkedTasks: dayTasks.length,
         triggeredCount: 0,
+        nudgeCount: 0,
         sentNotifications: 0,
       });
     }
@@ -241,10 +327,11 @@ export default async function handler(req, res) {
     const sentMap = await readSentLog(projectId, logDocId);
     webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
 
-    const subsAs = collectValidSubs(appData.pushSubscriptions?.as);
-    const subsPartner = collectValidSubs(appData.pushSubscriptions?.partneris);
+    const subsAs = subsByRole.as;
+    const subsPartner = subsByRole.partneris;
 
     let triggeredCount = 0;
+    let nudgeCount = 0;
     let sentNotifications = 0;
     let failedNotifications = 0;
     let logChanged = false;
@@ -311,6 +398,52 @@ export default async function handler(req, res) {
       }
     }
 
+    for (const nudge of dueNudges) {
+      const dedupKey = `nudge|${nowParts.dateKey}|${nudge.role}|${nudge.slotHHMM}`;
+      if (sentMap[dedupKey] || warmSentCache.has(dedupKey)) continue;
+
+      const targetSubs = subsByRole[nudge.role];
+      if (!targetSubs || targetSubs.length === 0) continue;
+
+      const title = formatNudgeTitle(nudge.tasks.length, nudge.settings.filter === 'important');
+      const body = formatNudgeBody(nudge.tasks);
+      const payload = JSON.stringify({
+        title,
+        body,
+        url: '/',
+        tag: `nudge-${nudge.role}`,
+        urgent: false,
+      });
+
+      const results = await Promise.allSettled(
+        targetSubs.map((sub) =>
+          webpush.sendNotification(
+            { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } },
+            payload,
+            { TTL: 3600, urgency: 'normal' }
+          )
+        )
+      );
+
+      let roleSent = 0;
+      for (const r of results) {
+        if (r.status === 'fulfilled') {
+          roleSent += 1;
+          sentNotifications += 1;
+        } else {
+          failedNotifications += 1;
+        }
+      }
+
+      if (roleSent > 0) {
+        const nowMs = Date.now();
+        sentMap[dedupKey] = nowMs;
+        warmSentCache.set(dedupKey, nowMs);
+        logChanged = true;
+        nudgeCount += 1;
+      }
+    }
+
     let logSaved = true;
     if (logChanged) {
       try {
@@ -327,6 +460,7 @@ export default async function handler(req, res) {
       hhmm: nowParts.hhmm,
       checkedTasks: dayTasks.length,
       triggeredCount,
+      nudgeCount,
       sentNotifications,
       failedNotifications,
       logSaved,

@@ -221,6 +221,7 @@ export async function sendWebPushNotification(params: {
   body: string;
   url?: string;
   tag?: string;
+  urgent?: boolean;
 }): Promise<SendPushResult> {
   if (!params.subscriptions.length) {
     return { ok: false, sent: 0, failed: 0, expiredEndpoints: [], error: 'Nėra prijungtų įrenginių.' };
@@ -237,6 +238,7 @@ export async function sendWebPushNotification(params: {
         body: params.body,
         url: params.url ?? '/',
         tag: params.tag ?? 'aiskumo-metai-ping',
+        urgent: Boolean(params.urgent),
       }),
     });
     const payload = (await res.json().catch(() => ({}))) as Partial<SendPushResult>;

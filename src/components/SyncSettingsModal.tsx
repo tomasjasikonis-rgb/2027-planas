@@ -4,6 +4,7 @@ import {
   Bell,
   BellOff,
   Check,
+  Clock,
   Cloud,
   CloudOff,
   Copy,
@@ -21,7 +22,17 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { AppData, ColorMode, PersonRole, PushSubscriptionRecord, SyncStatus, ThemeId, VisibilityScope } from '../types';
+import {
+  AppData,
+  ColorMode,
+  PeriodicReminderFilter,
+  PeriodicReminderSettings,
+  PersonRole,
+  PushSubscriptionRecord,
+  SyncStatus,
+  ThemeId,
+  VisibilityScope,
+} from '../types';
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../lib/firebase';
 import {
   getCurrentDevicePushEndpoint,
@@ -31,7 +42,7 @@ import {
   subscribeCurrentDeviceToPush,
   unsubscribeCurrentDeviceFromPush,
 } from '../lib/pushNotifications';
-import { getRoleDisplayName, getScopeLabels, THEMES } from '../lib/storage';
+import { getPeriodicReminderSettings, getRoleDisplayName, getScopeLabels, THEMES } from '../lib/storage';
 import { useMobileBackClose } from '../hooks/useMobileBackClose';
 
 interface SyncSettingsModalProps {
@@ -58,6 +69,7 @@ interface SyncSettingsModalProps {
   onImportData: (imported: AppData) => void;
   onSavePushSubscription: (targetRole: PersonRole, sub: PushSubscriptionRecord) => void;
   onRemovePushEndpoints: (targetRole: PersonRole, endpoints: string[]) => void;
+  onUpdatePeriodicReminder: (targetRole: PersonRole, settings: PeriodicReminderSettings) => void;
 }
 
 export function SyncSettingsModal({
@@ -84,6 +96,7 @@ export function SyncSettingsModal({
   onImportData,
   onSavePushSubscription,
   onRemovePushEndpoints,
+  onUpdatePeriodicReminder,
 }: SyncSettingsModalProps) {
   const [roomInput, setRoomInput] = useState(roomCode);
   const [copied, setCopied] = useState(false);
@@ -94,6 +107,8 @@ export function SyncSettingsModal({
   const [devicePushEndpoint, setDevicePushEndpoint] = useState<string | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushFeedback, setPushFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [nudgeTestBusy, setNudgeTestBusy] = useState(false);
+  const [nudgeFeedback, setNudgeFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useMobileBackClose(open, () => {
@@ -119,6 +134,7 @@ export function SyncSettingsModal({
     setPendingImport(null);
     setImportFeedback(null);
     setPushFeedback(null);
+    setNudgeFeedback(null);
     void getCurrentDevicePushEndpoint().then((ep) => setDevicePushEndpoint(ep));
   }, [open, data, roomCode]);
 
@@ -569,6 +585,229 @@ export function SyncSettingsModal({
                     >
                       {pushFeedback.text}
                     </p>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* Periodiniai paprasti priminimai apie nepadarytus darbus (be žadintuvo) */}
+            {(() => {
+              const nudge = getPeriodicReminderSettings(data, role);
+              const myDisplay = getRoleDisplayName(data, role);
+              const mySubs = data.pushSubscriptions?.[role] ?? [];
+              const updateNudge = (patch: Partial<PeriodicReminderSettings>) => {
+                const nextStart = patch.startHour ?? nudge.startHour;
+                const nextEnd = Math.max(nextStart, patch.endHour ?? nudge.endHour);
+                onUpdatePeriodicReminder(role, {
+                  ...nudge,
+                  ...patch,
+                  startHour: nextStart,
+                  endHour: nextEnd,
+                });
+              };
+
+              const slotLabels: string[] = [];
+              for (let h = nudge.startHour; h <= nudge.endHour; h += nudge.intervalHours) {
+                slotLabels.push(`${String(h).padStart(2, '0')}:00`);
+              }
+
+              const handleSendSampleNudge = async () => {
+                const targetSubs = devicePushEndpoint
+                  ? mySubs.filter((s) => s.endpoint === devicePushEndpoint)
+                  : mySubs;
+                if (!targetSubs.length) return;
+                setNudgeTestBusy(true);
+                setNudgeFeedback(null);
+                const res = await sendWebPushNotification({
+                  subscriptions: targetSubs,
+                  title:
+                    nudge.filter === 'important'
+                      ? '📋 Liko 2 svarbūs darbai'
+                      : '📋 Liko 2 nepadaryti darbai',
+                  body: '🔴 Pavyzdys: Labai skubu · ⚡ Pavyzdys: Būtina (paprastas pranešimas be žadintuvo)',
+                  url: '/',
+                  tag: `nudge-${role}`,
+                  urgent: false,
+                });
+                setNudgeTestBusy(false);
+                if (res.expiredEndpoints.length) {
+                  onRemovePushEndpoints(role, res.expiredEndpoints);
+                }
+                if (res.ok) {
+                  setNudgeFeedback({
+                    type: 'ok',
+                    text: 'Išsiųstas bandomasis paprastas pranešimas (be žadintuvo).',
+                  });
+                } else {
+                  setNudgeFeedback({
+                    type: 'err',
+                    text: res.error ?? 'Nepavyko išsiųsti pranešimo.',
+                  });
+                }
+              };
+
+              return (
+                <div
+                  className="p-3.5 rounded-2xl border space-y-3"
+                  style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)' }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                        <Clock className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                        Periodiniai priminimai ({myDisplay})
+                      </span>
+                      <p className="text-[11px] mt-0.5 leading-snug" style={{ color: 'var(--text-muted)' }}>
+                        Paprastas telefono pranešimas (ne žadintuvas), kol šiandien lieka nebaigtų darbų.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={nudge.enabled}
+                      onClick={() => updateNudge({ enabled: !nudge.enabled })}
+                      className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: nudge.enabled ? 'var(--accent)' : 'var(--bg-elevated)',
+                        borderColor: nudge.enabled ? 'var(--accent)' : 'var(--border-strong)',
+                      }}
+                      title={nudge.enabled ? 'Išjungti periodinius priminimus' : 'Įjungti periodinius priminimus'}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 rounded-full transition-transform ${
+                          nudge.enabled ? 'translate-x-5.5' : 'translate-x-1'
+                        }`}
+                        style={{
+                          backgroundColor: nudge.enabled ? 'var(--accent-contrast)' : 'var(--text-muted)',
+                        }}
+                      />
+                    </button>
+                  </div>
+
+                  {nudge.enabled && (
+                    <div className="space-y-2.5 pt-1 border-t" style={{ borderColor: 'var(--border)' }}>
+                      <div className="space-y-1">
+                        <span className="block text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                          Apie ką priminti
+                        </span>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {(
+                            [
+                              { id: 'important', label: 'Tik „Būtina“ ir „Labai skubu“' },
+                              { id: 'all', label: 'Visos nepadarytos užduotys' },
+                            ] as { id: PeriodicReminderFilter; label: string }[]
+                          ).map((opt) => {
+                            const active = nudge.filter === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => updateNudge({ filter: opt.id })}
+                                className="px-2.5 py-1.5 rounded-xl border text-xs font-semibold text-left transition-colors cursor-pointer"
+                                style={{
+                                  backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-elevated)',
+                                  borderColor: active ? 'var(--accent)' : 'var(--border)',
+                                  color: active ? 'var(--accent)' : 'var(--text-muted)',
+                                }}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="space-y-1">
+                          <span className="block text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                            Kas kiek laiko
+                          </span>
+                          <div className="grid grid-cols-4 gap-1">
+                            {([1, 2, 3, 4] as const).map((hrs) => {
+                              const active = nudge.intervalHours === hrs;
+                              return (
+                                <button
+                                  key={hrs}
+                                  type="button"
+                                  onClick={() => updateNudge({ intervalHours: hrs })}
+                                  className="py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors"
+                                  style={{
+                                    backgroundColor: active ? 'var(--accent)' : 'var(--bg-elevated)',
+                                    borderColor: active ? 'var(--accent)' : 'var(--border)',
+                                    color: active ? 'var(--accent-contrast)' : 'var(--text-muted)',
+                                  }}
+                                >
+                                  {hrs} val.
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <span className="block text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                            Dienos langas (nuo – iki)
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={nudge.startHour}
+                              onChange={(e) => updateNudge({ startHour: Number(e.target.value) })}
+                              className="input-field !py-1.5 !px-2 text-xs flex-1"
+                              aria-label="Pradžios valanda"
+                            >
+                              {Array.from({ length: 16 }, (_, idx) => idx + 6).map((h) => (
+                                <option key={h} value={h}>
+                                  {String(h).padStart(2, '0')}:00
+                                </option>
+                              ))}
+                            </select>
+                            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                              –
+                            </span>
+                            <select
+                              value={nudge.endHour}
+                              onChange={(e) => updateNudge({ endHour: Number(e.target.value) })}
+                              className="input-field !py-1.5 !px-2 text-xs flex-1"
+                              aria-label="Pabaigos valanda"
+                            >
+                              {Array.from({ length: 18 }, (_, idx) => idx + 6)
+                                .filter((h) => h >= nudge.startHour)
+                                .map((h) => (
+                                  <option key={h} value={h}>
+                                    {String(h).padStart(2, '0')}:00
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                          Laikai: <strong style={{ color: 'var(--text)' }}>{slotLabels.join(', ')}</strong>
+                        </p>
+                        {mySubs.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => void handleSendSampleNudge()}
+                            disabled={nudgeTestBusy}
+                            className="btn-ghost !py-1 !px-2.5 !text-[11px]"
+                          >
+                            <Send className="w-3 h-3" />
+                            {nudgeTestBusy ? 'Siunčiama...' : 'Išbandyti paprastą pranešimą'}
+                          </button>
+                        )}
+                      </div>
+
+                      {nudgeFeedback && (
+                        <p
+                          className="text-xs font-medium"
+                          style={{ color: nudgeFeedback.type === 'ok' ? 'var(--rest)' : 'var(--danger)' }}
+                        >
+                          {nudgeFeedback.text}
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
               );
