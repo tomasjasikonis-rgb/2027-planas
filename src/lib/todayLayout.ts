@@ -28,7 +28,7 @@ export const ALL_TODAY_CARDS: { id: TodayCardId; label: string }[] = [
 ];
 
 export const DEFAULT_TODAY_DESKTOP_LAYOUT: TodayDesktopLayout = {
-  order: ['timeFrames', 'progress', 'vision', 'focuses', 'quote', 'habits', 'evening'],
+  order: ['timeFrames', 'progress', 'vision', 'quote', 'focuses', 'habits', 'evening'],
   sizes: {
     timeFrames: 'M',
     progress: 'M',
@@ -123,29 +123,121 @@ export function reorderCard(order: TodayCardId[], draggedId: TodayCardId, target
   return next;
 }
 
-export function shiftCard(order: TodayCardId[], cardId: TodayCardId, delta: -1 | 1): TodayCardId[] {
-  const idx = order.indexOf(cardId);
-  if (idx === -1) return order;
-  const targetIdx = idx + delta;
-  if (targetIdx < 0 || targetIdx >= order.length) return order;
+export function shiftCard(
+  order: TodayCardId[],
+  cardId: TodayCardId,
+  delta: -1 | 1,
+  hidden: TodayCardId[] = []
+): TodayCardId[] {
+  const visible = order.filter((id) => !hidden.includes(id));
+  const visIdx = visible.indexOf(cardId);
+  if (visIdx === -1) return order;
+  const targetVisIdx = visIdx + delta;
+  if (targetVisIdx < 0 || targetVisIdx >= visible.length) return order;
+  const targetId = visible[targetVisIdx];
+  const fromIdx = order.indexOf(cardId);
+  const toIdx = order.indexOf(targetId);
+  if (fromIdx === -1 || toIdx === -1) return order;
   const next = [...order];
-  [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+  [next[fromIdx], next[toIdx]] = [next[toIdx], next[fromIdx]];
   return next;
 }
 
-export function getCardDesktopGridClasses(cardId: TodayCardId, size: TodayCardSize, isCollapsed: boolean): string {
-  if (cardId === 'timeFrames') {
-    if (isCollapsed) {
-      if (size === 'S') return 'xl:col-span-3';
-      if (size === 'L') return 'xl:col-span-6';
-      return 'xl:col-span-4';
-    }
-    if (size === 'S') return 'xl:col-span-3 xl:row-span-2';
-    if (size === 'L') return 'xl:col-span-6 xl:row-span-3';
-    return 'xl:col-span-4 xl:row-span-3';
+export interface BentoPlacement {
+  left: number;
+  top: number;
+  width: number;
+  col: number;
+  span: 1 | 2;
+}
+
+export interface BentoPackResult {
+  placements: Partial<Record<TodayCardId, BentoPlacement>>;
+  totalHeight: number;
+}
+
+export function getCardColumnSpan(size: TodayCardSize): 1 | 2 {
+  return size === 'L' ? 2 : 1;
+}
+
+/**
+ * Tikras 2D „Bento / Masonry“ kortelių dėliojimas 3 lygiuose stulpeliuose:
+ * - S (kompaktiška) ir M (standartinė) užima 1 stulpelį, L (plati) – 2 stulpelius (visada lygiai užpildo plotį).
+ * - Kiekviena kortelė pagal savo tikrą pamatuotą aukštį automatiškai prisiglaudžia tiksliai 20 px po viršutine
+ *   kortele be jokių tuščių skylių tarp eilučių.
+ */
+export function packBentoCards(params: {
+  visibleOrder: TodayCardId[];
+  sizes: Record<TodayCardId, TodayCardSize>;
+  heights: Partial<Record<TodayCardId, number>>;
+  containerWidth: number;
+  columns?: number;
+  gap?: number;
+}): BentoPackResult {
+  const { visibleOrder, sizes, heights, containerWidth, columns = 3, gap = 20 } = params;
+  if (containerWidth <= 0 || visibleOrder.length === 0) {
+    return { placements: {}, totalHeight: 0 };
   }
 
-  if (size === 'S') return 'xl:col-span-3';
-  if (size === 'L') return 'xl:col-span-6';
-  return 'xl:col-span-4';
+  const colWidth = (containerWidth - gap * (columns - 1)) / columns;
+  const occupied: Array<Array<{ top: number; bottom: number }>> = Array.from({ length: columns }, () => []);
+  const placements: Partial<Record<TodayCardId, BentoPlacement>> = {};
+
+  const overlapsAny = (colIdx: number, top: number, bottom: number) =>
+    occupied[colIdx].some((seg) => top < seg.bottom && bottom > seg.top);
+
+  const findLowestY = (startCol: number, span: number, blockHeight: number): number => {
+    const candidates = new Set<number>([0]);
+    for (let c = startCol; c < startCol + span; c++) {
+      for (const seg of occupied[c]) {
+        candidates.add(seg.bottom);
+      }
+    }
+    const sorted = Array.from(candidates).sort((a, b) => a - b);
+    for (const y of sorted) {
+      const bottom = y + blockHeight;
+      let free = true;
+      for (let c = startCol; c < startCol + span; c++) {
+        if (overlapsAny(c, y, bottom)) {
+          free = false;
+          break;
+        }
+      }
+      if (free) return y;
+    }
+    return 0;
+  };
+
+  let maxBottom = 0;
+
+  for (const cardId of visibleOrder) {
+    const span: 1 | 2 = Math.min(columns, getCardColumnSpan(sizes[cardId] ?? 'M')) as 1 | 2;
+    const rawHeight = Math.max(48, Math.ceil(heights[cardId] ?? 180));
+    const blockHeight = rawHeight + gap;
+
+    let bestCol = 0;
+    let bestY = Number.POSITIVE_INFINITY;
+
+    for (let startCol = 0; startCol <= columns - span; startCol++) {
+      const y = findLowestY(startCol, span, blockHeight);
+      if (y < bestY - 0.5) {
+        bestY = y;
+        bestCol = startCol;
+      }
+    }
+
+    const width = span * colWidth + (span - 1) * gap;
+    const left = bestCol * (colWidth + gap);
+    placements[cardId] = { left, top: bestY, width, col: bestCol, span };
+
+    const endWithGap = bestY + blockHeight;
+    for (let c = bestCol; c < bestCol + span; c++) {
+      occupied[c].push({ top: bestY, bottom: endWithGap });
+    }
+    if (bestY + rawHeight > maxBottom) {
+      maxBottom = bestY + rawHeight;
+    }
+  }
+
+  return { placements, totalHeight: Math.ceil(maxBottom) };
 }

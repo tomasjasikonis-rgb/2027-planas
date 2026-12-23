@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowRight,
@@ -70,9 +70,9 @@ import {
 import {
   ALL_TODAY_CARDS,
   cloneDefaultLayout,
-  getCardDesktopGridClasses,
   isDefaultDesktopLayout,
   loadTodayDesktopLayout,
+  packBentoCards,
   reorderCard,
   saveTodayDesktopLayout,
   shiftCard,
@@ -320,7 +320,7 @@ export function TodaySection({
 
   const toggleCollapse = (key: string) => setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
 
-  // Kompiuterio išdėstymo redagavimas (S / M / L dydžiai + pertempimas vietomis, saugoma tik šiame kompiuteryje)
+  // Kompiuterio išdėstymo redagavimas (2D Bento dėliojimas be tuščių tarpų, S / M / L dydžiai + gyvas pertempimas)
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 1280px)').matches : false
   );
@@ -328,6 +328,54 @@ export function TodaySection({
   const [layoutEditMode, setLayoutEditMode] = useState(false);
   const [dragCardId, setDragCardId] = useState<TodayCardId | null>(null);
   const [dragOverCardId, setDragOverCardId] = useState<TodayCardId | null>(null);
+
+  const bentoContainerRef = useRef<HTMLDivElement | null>(null);
+  const cardElRefs = useRef<Partial<Record<TodayCardId, HTMLElement | null>>>({});
+  const [bentoWidth, setBentoWidth] = useState<number>(0);
+  const [cardHeights, setCardHeights] = useState<Partial<Record<TodayCardId, number>>>({});
+  const [bentoAnimated, setBentoAnimated] = useState<boolean>(false);
+  const lastSwapRef = useRef<{ targetId: TodayCardId; x: number; y: number; time: number } | null>(null);
+
+  const cardRefCallbacks = useMemo(() => {
+    const map = {} as Record<TodayCardId, (el: HTMLElement | null) => void>;
+    for (const card of ALL_TODAY_CARDS) {
+      map[card.id] = (el: HTMLElement | null) => {
+        cardElRefs.current[card.id] = el;
+      };
+    }
+    return map;
+  }, []);
+
+  const visibleCardOrder = useMemo(
+    () => desktopLayout.order.filter((id) => !desktopLayout.hidden.includes(id)),
+    [desktopLayout.order, desktopLayout.hidden]
+  );
+
+  const measureBentoNow = useCallback(() => {
+    if (!isDesktop) return;
+    const container = bentoContainerRef.current;
+    if (container) {
+      const nextWidth = Math.round(container.clientWidth);
+      if (nextWidth > 0) {
+        setBentoWidth((prev) => (Math.abs(prev - nextWidth) >= 1 ? nextWidth : prev));
+      }
+    }
+    setCardHeights((prev) => {
+      let changed = false;
+      let next: Partial<Record<TodayCardId, number>> | null = null;
+      for (const card of ALL_TODAY_CARDS) {
+        const el = cardElRefs.current[card.id];
+        if (!el) continue;
+        const h = Math.ceil(el.offsetHeight);
+        if (h > 0 && Math.abs((prev[card.id] ?? 0) - h) >= 1) {
+          if (!next) next = { ...prev };
+          next[card.id] = h;
+          changed = true;
+        }
+      }
+      return changed && next ? next : prev;
+    });
+  }, [isDesktop]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -338,6 +386,57 @@ export function TodaySection({
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  useLayoutEffect(() => {
+    if (!isDesktop) {
+      setBentoAnimated(false);
+      return;
+    }
+    measureBentoNow();
+  }, [isDesktop, bentoWidth, desktopLayout, collapsed, layoutEditMode, measureBentoNow]);
+
+  useEffect(() => {
+    if (!isDesktop) return;
+    const observer = new ResizeObserver(() => {
+      measureBentoNow();
+    });
+    if (bentoContainerRef.current) observer.observe(bentoContainerRef.current);
+    for (const card of ALL_TODAY_CARDS) {
+      const el = cardElRefs.current[card.id];
+      if (el) observer.observe(el);
+    }
+    let fontsCancelled = false;
+    if (typeof document !== 'undefined' && 'fonts' in document) {
+      void document.fonts.ready.then(() => {
+        if (!fontsCancelled) measureBentoNow();
+      });
+    }
+    return () => {
+      fontsCancelled = true;
+      observer.disconnect();
+    };
+  }, [isDesktop, measureBentoNow]);
+
+  useEffect(() => {
+    if (!isDesktop || bentoWidth <= 0 || bentoAnimated) return;
+    const raf = window.requestAnimationFrame(() => setBentoAnimated(true));
+    return () => window.cancelAnimationFrame(raf);
+  }, [isDesktop, bentoWidth, bentoAnimated]);
+
+  const bentoLayout = useMemo(
+    () =>
+      isDesktop && bentoWidth > 0
+        ? packBentoCards({
+            visibleOrder: visibleCardOrder,
+            sizes: desktopLayout.sizes,
+            heights: cardHeights,
+            containerWidth: bentoWidth,
+            columns: 3,
+            gap: 20,
+          })
+        : { placements: {}, totalHeight: 0 },
+    [isDesktop, bentoWidth, visibleCardOrder, desktopLayout.sizes, cardHeights]
+  );
+
   useEffect(() => {
     saveTodayDesktopLayout(desktopLayout);
   }, [desktopLayout]);
@@ -346,6 +445,7 @@ export function TodaySection({
     if (!layoutEditMode) {
       setDragCardId(null);
       setDragOverCardId(null);
+      lastSwapRef.current = null;
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -382,7 +482,7 @@ export function TodaySection({
   const handleShiftCard = (cardId: TodayCardId, delta: -1 | 1) => {
     setDesktopLayout((prev) => ({
       ...prev,
-      order: shiftCard(prev.order, cardId, delta),
+      order: shiftCard(prev.order, cardId, delta, prev.hidden),
     }));
   };
 
@@ -414,19 +514,46 @@ export function TodaySection({
   const getCardWrapperProps = (cardId: TodayCardId, extraSpacing = 'space-y-3') => {
     const size = getEffectiveCardSize(cardId);
     const isHiddenOnDesktop = isDesktop && desktopLayout.hidden.includes(cardId);
-    const gridClasses = getCardDesktopGridClasses(cardId, size, Boolean(collapsed[cardId]));
     const padClasses = isDesktop && size === 'S' ? 'p-3.5' : 'p-4 sm:p-5';
+    const placement = isDesktop ? bentoLayout.placements[cardId] : undefined;
+    const isPositioned = Boolean(isDesktop && bentoWidth > 0 && placement && !isHiddenOnDesktop);
     const orderIndex = isDesktop
       ? desktopLayout.order.indexOf(cardId)
       : MOBILE_DEFAULT_ORDER.indexOf(cardId);
     const isDragging = layoutEditMode && dragCardId === cardId;
     const isDropTarget = layoutEditMode && dragCardId !== null && dragCardId !== cardId && dragOverCardId === cardId;
 
+    const style: React.CSSProperties = isPositioned && placement
+      ? {
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: `${placement.width}px`,
+          transform: `translate3d(${placement.left}px, ${placement.top}px, 0)`,
+          zIndex: isDragging ? 30 : isDropTarget ? 25 : 1,
+          willChange: layoutEditMode ? 'transform' : undefined,
+          borderColor: isDropTarget
+            ? 'var(--accent)'
+            : layoutEditMode
+              ? 'color-mix(in srgb, var(--accent) 44%, var(--border))'
+              : undefined,
+        }
+      : {
+          order: orderIndex >= 0 ? orderIndex : 0,
+          borderColor: isDropTarget
+            ? 'var(--accent)'
+            : layoutEditMode && isDesktop
+              ? 'color-mix(in srgb, var(--accent) 44%, var(--border))'
+              : undefined,
+        };
+
     return {
+      ref: cardRefCallbacks[cardId],
       draggable: layoutEditMode && isDesktop,
       onDragStart: (e: React.DragEvent<HTMLElement>) => {
         if (!layoutEditMode || !isDesktop) return;
         setDragCardId(cardId);
+        lastSwapRef.current = null;
         e.dataTransfer.setData('application/x-today-card', cardId);
         e.dataTransfer.effectAllowed = 'move';
       },
@@ -435,6 +562,20 @@ export function TodaySection({
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
         if (dragOverCardId !== cardId) setDragOverCardId(cardId);
+
+        const now = Date.now();
+        const last = lastSwapRef.current;
+        const canSwap =
+          !last ||
+          (last.targetId !== cardId && now - last.time > 140) ||
+          (last.targetId === cardId &&
+            now - last.time > 380 &&
+            Math.hypot(e.clientX - last.x, e.clientY - last.y) > 24);
+
+        if (canSwap) {
+          handleDropCard(dragCardId, cardId);
+          lastSwapRef.current = { targetId: cardId, x: e.clientX, y: e.clientY, time: now };
+        }
       },
       onDragLeave: (e: React.DragEvent<HTMLElement>) => {
         if (!layoutEditMode) return;
@@ -446,38 +587,43 @@ export function TodaySection({
         if (!layoutEditMode) return;
         e.preventDefault();
         const droppedCard = (e.dataTransfer.getData('application/x-today-card') || dragCardId) as TodayCardId | null;
-        if (droppedCard && droppedCard !== cardId) {
+        if (droppedCard && droppedCard !== cardId && lastSwapRef.current?.targetId !== cardId) {
           handleDropCard(droppedCard, cardId);
         }
         setDragCardId(null);
         setDragOverCardId(null);
+        lastSwapRef.current = null;
       },
       onDragEnd: () => {
         setDragCardId(null);
         setDragOverCardId(null);
+        lastSwapRef.current = null;
       },
-      style: {
-        order: orderIndex >= 0 ? orderIndex : 0,
-        borderColor: isDropTarget
-          ? 'var(--accent)'
-          : layoutEditMode && isDesktop
-            ? 'color-mix(in srgb, var(--accent) 42%, var(--border))'
-            : undefined,
-      } as React.CSSProperties,
-      className: `card ${padClasses} ${extraSpacing} min-w-0 transition-all duration-200 ${gridClasses} ${
-        isHiddenOnDesktop ? 'hidden' : ''
-      } ${layoutEditMode && isDesktop ? 'cursor-grab active:cursor-grabbing border-dashed' : ''} ${
-        isDragging ? 'opacity-45 scale-[0.98]' : ''
-      } ${isDropTarget ? 'ring-2 ring-[var(--accent)] scale-[1.01]' : ''}`,
+      style,
+      className: `card ${padClasses} ${extraSpacing} min-w-0 ${
+        isPositioned
+          ? bentoAnimated
+            ? 'transition-[transform,border-color,box-shadow,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
+            : 'transition-[border-color,box-shadow,opacity] duration-200'
+          : 'transition-all duration-200'
+      } ${isHiddenOnDesktop ? 'hidden' : ''} ${
+        layoutEditMode && isDesktop ? 'cursor-grab active:cursor-grabbing border-dashed' : ''
+      } ${isDragging ? 'opacity-50 ring-2 ring-[var(--accent)] shadow-2xl' : ''} ${
+        isDropTarget ? 'ring-2 ring-[var(--accent)]' : ''
+      }`,
     };
   };
 
   const renderCardEditToolbar = (cardId: TodayCardId) => {
     if (!layoutEditMode || !isDesktop) return null;
     const size = desktopLayout.sizes[cardId];
-    const visibleOrder = desktopLayout.order.filter((id) => !desktopLayout.hidden.includes(id));
-    const idx = visibleOrder.indexOf(cardId);
-    const canHide = visibleOrder.length > 1;
+    const idx = visibleCardOrder.indexOf(cardId);
+    const canHide = visibleCardOrder.length > 1;
+    const sizeTitles: Record<TodayCardSize, string> = {
+      S: 'Kompaktiška (1 stulpelis)',
+      M: 'Standartinė (1 stulpelis)',
+      L: 'Plati (2 stulpeliai)',
+    };
 
     return (
       <div
@@ -495,17 +641,17 @@ export function TodaySection({
               onClick={() => handleShiftCard(cardId, -1)}
               className="w-5 h-5 rounded-md border flex items-center justify-center cursor-pointer disabled:opacity-30 hover:bg-[var(--surface-hover)]"
               style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-              title="Perkelti kairėn / aukštyn"
+              title="Perkelti ankstyn"
             >
               <ChevronLeft className="w-3 h-3" />
             </button>
             <button
               type="button"
-              disabled={idx < 0 || idx >= visibleOrder.length - 1}
+              disabled={idx < 0 || idx >= visibleCardOrder.length - 1}
               onClick={() => handleShiftCard(cardId, 1)}
               className="w-5 h-5 rounded-md border flex items-center justify-center cursor-pointer disabled:opacity-30 hover:bg-[var(--surface-hover)]"
               style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-              title="Perkelti dešinėn / žemyn"
+              title="Perkelti tolyn"
             >
               <ChevronRight className="w-3 h-3" />
             </button>
@@ -525,6 +671,7 @@ export function TodaySection({
                   key={s}
                   type="button"
                   onClick={() => handleSetCardSize(cardId, s)}
+                  title={sizeTitles[s]}
                   className="px-2 py-0.5 rounded-md text-[10.5px] font-extrabold cursor-pointer transition-colors"
                   style={{
                     backgroundColor: active ? 'var(--accent)' : 'transparent',
@@ -1255,20 +1402,20 @@ export function TodaySection({
         .map((photo) => ({ month: m, photo }));
 
     let found = pickFromMonth(selectedMonth);
-    if (found.length < 3) {
+    if (found.length < 4) {
       const existingIds = new Set(found.map((f) => f.photo.id));
-      for (let m = 1; m <= 12 && found.length < 3; m++) {
+      for (let m = 1; m <= 12 && found.length < 4; m++) {
         if (m === selectedMonth) continue;
         for (const item of pickFromMonth(m)) {
           if (!existingIds.has(item.photo.id)) {
             found = [...found, item];
             existingIds.add(item.photo.id);
-            if (found.length >= 3) break;
+            if (found.length >= 4) break;
           }
         }
       }
     }
-    return found.slice(0, 3);
+    return found.slice(0, 4);
   }, [data.months, role, selectedMonth, viewMode]);
 
   const handleQuickDeleteVisionPhoto = (month: number, photoId: string) => {
@@ -1729,7 +1876,8 @@ export function TodaySection({
           <div className="flex flex-wrap items-center gap-2">
             <LayoutGrid className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
             <span>
-              <strong>Išdėstymo redagavimas</strong> (tik šiame kompiuteryje): tempkite korteles, kad sukeistumėte vietomis, arba rinkitės dydį <strong>S / M / L</strong>.
+              <strong>Išdėstymo redagavimas</strong> (tik šiame kompiuteryje): tempkite korteles arba rinkitės dydį{' '}
+              <strong>S</strong> (kompaktiška), <strong>M</strong> (standartinė), <strong>L</strong> (plati) — kortelės pačios glaudžiai susiglaudžia be tarpų.
             </span>
           </div>
           {desktopLayout.hidden.length > 0 && (
@@ -1759,8 +1907,24 @@ export function TodaySection({
         </div>
       )}
 
-      {/* 12 STULPELIŲ „ŠIANDIENA“ DARBALAUKIS (kompiuteryje S/M/L dydžiai ir pertempimas, telefone švarus 1 stulpelis) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 xl:grid-flow-dense gap-5 items-start">
+      {/* 2D „BENTO / MASONRY“ DARBALAUKIS (kompiuteryje kortelės glaudžiai prisiglaudžia be tarpų, telefone švarus 1 stulpelis) */}
+      <div
+        ref={bentoContainerRef}
+        onDragOver={(e) => {
+          if (layoutEditMode && dragCardId) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+          }
+        }}
+        className={
+          isDesktop
+            ? bentoWidth > 0
+              ? `relative w-full ${bentoAnimated ? 'transition-[height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]' : ''}`
+              : 'grid grid-cols-3 gap-5 items-start'
+            : 'flex flex-col gap-5'
+        }
+        style={isDesktop && bentoWidth > 0 && bentoLayout.totalHeight > 0 ? { height: `${bentoLayout.totalHeight}px` } : undefined}
+      >
         {/* DIENOS PLANAS (Rytas / Diena / Vakaras + pertempimas pele) */}
         <section {...getCardWrapperProps('timeFrames', 'space-y-3.5')}>
           {renderCardEditToolbar('timeFrames')}
@@ -2783,10 +2947,10 @@ export function TodaySection({
                 ) : (
                   <div
                     className={`grid gap-2 ${
-                      getEffectiveCardSize('vision') === 'L' ? 'grid-cols-3 xl:grid-cols-4' : 'grid-cols-3'
+                      getEffectiveCardSize('vision') === 'L' && visionEntries.length >= 4 ? 'grid-cols-4' : 'grid-cols-3'
                     }`}
                   >
-                    {visionEntries.map(({ month, photo }) => (
+                    {(getEffectiveCardSize('vision') === 'L' ? visionEntries : visionEntries.slice(0, 3)).map(({ month, photo }) => (
                       <div
                         key={photo.id}
                         className="group relative rounded-xl overflow-hidden border bg-white/95 text-[#141414] p-1 pb-1.5 text-center transition-transform duration-200 hover:-translate-y-0.5 shadow-md"
