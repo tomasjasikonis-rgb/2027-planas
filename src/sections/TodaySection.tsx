@@ -734,14 +734,10 @@ export function TodaySection({
     };
   }, []);
 
-  // Tikriname TIKROS šiandienos priminimų laikrodį kas 10 sek. (tik mano asmeninėms + bendroms Mūsų užduotims)
-  // Jei šiame įrenginyje jau aktyvus serverio Web Push, papildomo vietinio telefono pranešimo nebesiunčiame,
-  // kad Android / MacroDroid niekada negautų 2 pranešimų ir nesusidubliuotų žadintuvai.
+  // Tikriname TIKROS šiandienos priminimų laikrodį kas 10 sek. (tik mano asmeninėms + bendroms Mūsų užduotims).
+  // Rodome tik vidinę programėlės juostą („Snausti +10 min.“), o sisteminį ⏰ Push pranešimą siunčia tik
+  // serveris (api/check-reminders.js) griežtai 1 kartą – todėl atidarius programėlę žadintuvas niekada nebesikartos.
   useEffect(() => {
-    const myPushSubs = data.pushSubscriptions?.[role] ?? [];
-    const hasServerPushOnThisDevice = Boolean(
-      devicePushEndpoint && myPushSubs.some((s) => s.endpoint === devicePushEndpoint)
-    );
     const checkReminders = () => {
       const now = new Date();
       const realTodayKey = getDefault2027Today();
@@ -754,12 +750,9 @@ export function TodaySection({
           if (!firedRemindersRef.current.has(fireKey)) {
             firedRemindersRef.current.add(fireKey);
             setActiveReminderBanner({ id: t.id, text: t.text, time: hhmm });
-            if (!hasServerPushOnThisDevice) {
+            const hasAnyPushForRole = (data.pushSubscriptions?.[role]?.length ?? 0) > 0;
+            if (!hasAnyPushForRole) {
               playGentleChime(true);
-              showLocalPhoneNotification(`⏰ Priminimas · ${hhmm}`, t.text, {
-                urgent: true,
-                tag: `task-rem-${realTodayKey}-${t.id}-${hhmm}`,
-              });
             }
             break;
           }
@@ -769,7 +762,7 @@ export function TodaySection({
     checkReminders();
     const timer = window.setInterval(checkReminders, 10000);
     return () => window.clearInterval(timer);
-  }, [data.days, data.pushSubscriptions, devicePushEndpoint, role]);
+  }, [data.days, data.pushSubscriptions, role]);
 
   const showUndoToast = (message: string, restore: () => void) => {
     if (undoIntervalRef.current) window.clearInterval(undoIntervalRef.current);
