@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Mic } from 'lucide-react';
 import { NavSection, PeriodicReminderSettings, PersonRole, PushSubscriptionRecord, ViewMode, VisibilityScope } from './types';
 import { getDefault2027Today, getWeekKeyForDate, parseDateKey } from './lib/dates2027';
 import { removePushEndpoints, upsertPushSubscription } from './lib/pushNotifications';
@@ -8,6 +9,7 @@ import { Layout } from './components/Layout';
 import { QuickSearchModal, SearchJumpTarget } from './components/QuickSearchModal';
 import { ScopeLabelsProvider } from './components/ScopeBadge';
 import { SyncSettingsModal } from './components/SyncSettingsModal';
+import { VoiceAssistantModal } from './components/VoiceAssistantModal';
 import { TodaySection } from './sections/TodaySection';
 import { MountainSection } from './sections/MountainSection';
 import { MonthsSection } from './sections/MonthsSection';
@@ -47,6 +49,7 @@ export function App() {
   const [selectedWeekKey, setSelectedWeekKey] = useState<string>(getWeekKeyForDate(defaultToday));
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
+  const [voiceOpen, setVoiceOpen] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     try {
       const saved = localStorage.getItem(VIEW_MODE_KEY);
@@ -279,6 +282,35 @@ export function App() {
         role={role}
         viewMode={viewMode}
         onJump={handleSearchJump}
+      />
+
+      {/* Universalus balso asistento mygtukas (visada pasiekiamas visose skiltyse) */}
+      {!voiceOpen && !settingsOpen && !searchOpen && (
+        <button
+          type="button"
+          onClick={() => setVoiceOpen(true)}
+          className="fixed right-4 bottom-20 lg:bottom-6 lg:right-6 z-40 w-14 h-14 rounded-full flex items-center justify-center shadow-xl cursor-pointer transition-transform hover:scale-105 active:scale-95 border"
+          style={{
+            backgroundColor: 'var(--accent)',
+            color: 'var(--accent-contrast)',
+            borderColor: 'rgba(255, 255, 255, 0.25)',
+            boxShadow: '0 12px 28px -8px var(--accent-glow)',
+          }}
+          aria-label="Atidaryti balso asistentą"
+          title="Balso asistentas (užduotys, pirkiniai, citatos, dienoraštis, žinutės...)"
+        >
+          <Mic className="w-6 h-6" />
+        </button>
+      )}
+
+      <VoiceAssistantModal
+        open={voiceOpen}
+        onClose={() => setVoiceOpen(false)}
+        data={data}
+        role={role}
+        viewMode={viewMode}
+        selectedDate={selectedDate}
+        onUpdateData={updateData}
       />
     </ScopeLabelsProvider>
   );
