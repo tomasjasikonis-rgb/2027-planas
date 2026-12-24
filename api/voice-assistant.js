@@ -191,9 +191,10 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, summary, actions });
   } catch (err) {
     console.error('voice-assistant error:', err);
+    const detail = err instanceof Error ? err.message : String(err);
     return res.status(500).json({
       ok: false,
-      error: 'Nepavyko apdoroti užklausos su Gemini. Patikrinkite ryšį arba bandykite dar kartą.',
+      error: `Nepavyko apdoroti užklausos su Gemini (${detail.slice(0, 160)}).`,
     });
   }
 }
