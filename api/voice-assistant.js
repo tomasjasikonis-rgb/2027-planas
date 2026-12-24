@@ -61,41 +61,60 @@ Svarbios taisyklės:
 - NIEKADA nenaudok ⏰ emoji žinutėse partneriui (send_partner_ping).
 - Grąžink TIK JSON objektą.`;
 
-async function callGeminiModel(apiKey, modelName, userPrompt) {
+const RETRYABLE_503_MAX_RETRIES = 3;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function callGeminiModel(apiKey, modelName, userPrompt, max503Retries = RETRYABLE_503_MAX_RETRIES) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: SYSTEM_PROMPT }],
+  const payload = JSON.stringify({
+    systemInstruction: {
+      parts: [{ text: SYSTEM_PROMPT }],
+    },
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: userPrompt }],
       },
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: userPrompt }],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.25,
-        responseMimeType: 'application/json',
-      },
-    }),
+    ],
+    generationConfig: {
+      temperature: 0.25,
+      responseMimeType: 'application/json',
+    },
   });
 
-  if (!response.ok) {
-    const errText = await response.text().catch(() => '');
-    const error = new Error(`Gemini HTTP ${response.status}: ${errText.slice(0, 300)}`);
-    error.status = response.status;
-    throw error;
+  for (let attempt = 0; attempt <= max503Retries; attempt += 1) {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload,
+    });
+
+    if (response.status === 503 && attempt < max503Retries) {
+      await sleep(400 * (attempt + 1));
+      continue;
+    }
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      const error = new Error(`Gemini HTTP ${response.status}: ${errText.slice(0, 300)}`);
+      error.status = response.status;
+      throw error;
+    }
+
+    const json = await response.json();
+    const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    if (!rawText) {
+      throw new Error('Gemini grąžino tuščią atsakymą');
+    }
+    return rawText;
   }
 
-  const json = await response.json();
-  const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  if (!rawText) {
-    throw new Error('Gemini grąžino tuščią atsakymą');
-  }
-  return rawText;
+  const error = new Error('Gemini HTTP 503: Service Unavailable');
+  error.status = 503;
+  throw error;
 }
 
 export default async function handler(req, res) {
@@ -163,22 +182,30 @@ export default async function handler(req, res) {
 
   try {
     let rawJsonText = '';
-    // "-latest" aliases auto-track the current model, so retirements don't break us.
-    const models = [
-      (process.env.GEMINI_MODEL || '').trim(),
-      'gemini-flash-latest',
-      'gemini-flash-lite-latest',
-      'gemini-2.5-flash',
-    ].filter(Boolean);
+    // "-latest" aliases auto-track the current model, with fallback models on 404/400/429/503.
+    const models = Array.from(
+      new Set(
+        [
+          (process.env.GEMINI_MODEL || '').trim(),
+          'gemini-flash-latest',
+          'gemini-flash-lite-latest',
+          'gemini-2.5-flash',
+          'gemini-2.5-flash-lite',
+        ].filter(Boolean)
+      )
+    );
     let lastErr = null;
-    for (const model of models) {
+    for (let i = 0; i < models.length; i += 1) {
+      const model = models[i];
+      const retries = i === 0 ? RETRYABLE_503_MAX_RETRIES : 1;
       try {
-        rawJsonText = await callGeminiModel(apiKey, model, userPrompt);
+        rawJsonText = await callGeminiModel(apiKey, model, userPrompt, retries);
         lastErr = null;
         break;
       } catch (err) {
         lastErr = err;
-        if (!(err && (err.status === 404 || err.status === 400))) throw err;
+        const status = err && typeof err.status === 'number' ? err.status : 0;
+        if (![400, 404, 429, 503].includes(status)) throw err;
       }
     }
     if (lastErr) throw lastErr;
@@ -202,7 +229,8 @@ export default async function handler(req, res) {
   } catch (err) {
     console.error('voice-assistant error:', err);
     const detail = err instanceof Error ? err.message : String(err);
-    return res.status(500).json({
+    const statusCode = err && err.status === 503 ? 503 : 500;
+    return res.status(statusCode).json({
       ok: false,
       error: `Nepavyko apdoroti užklausos su Gemini (${detail.slice(0, 160)}).`,
     });

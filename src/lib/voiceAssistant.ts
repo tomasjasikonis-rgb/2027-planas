@@ -134,6 +134,12 @@ const VOICE_API_URL =
   (PUSH_API_URL ? PUSH_API_URL.replace(/\/api\/send-push\/?$/i, '/api/voice-assistant') : '') ||
   'https://2027-planas.vercel.app/api/voice-assistant';
 
+const MAX_503_RETRIES = 3;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function parseVoiceWithGemini(params: {
   text: string;
   todayDate: string;
@@ -149,16 +155,38 @@ export async function parseVoiceWithGemini(params: {
     if (PUSH_API_SECRET) {
       headers['x-push-secret'] = PUSH_API_SECRET;
     }
-    const res = await fetch(VOICE_API_URL, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(params),
-    });
-    const json = (await res.json().catch(() => ({}))) as VoiceAssistantResponse;
-    if (!res.ok || !json.ok) {
+    const body = JSON.stringify(params);
+
+    let res: Response | null = null;
+    for (let attempt = 0; attempt <= MAX_503_RETRIES; attempt += 1) {
+      res = await fetch(VOICE_API_URL, {
+        method: 'POST',
+        headers,
+        body,
+      });
+      if (res.status === 503 && attempt < MAX_503_RETRIES) {
+        await sleep(600 * (attempt + 1));
+        continue;
+      }
+      break;
+    }
+
+    if (!res) {
       return {
         ok: false,
-        error: json.error || `Serverio klaida (${res.status}). Patikrinkite, ar Vercel atnaujintas.`,
+        error: 'Nepavyko susisiekti su balso asistento serveriu. Patikrinkite interneto ryšį.',
+      };
+    }
+
+    const json = (await res.json().catch(() => ({}))) as VoiceAssistantResponse;
+    if (!res.ok || !json.ok) {
+      const fallbackError =
+        res.status === 503
+          ? 'Gemini serveris šiuo metu perkrautas (503). Pabandykite dar kartą po kelių sekundžių.'
+          : `Serverio klaida (${res.status}). Patikrinkite, ar Vercel atnaujintas.`;
+      return {
+        ok: false,
+        error: json.error || fallbackError,
       };
     }
     return {
