@@ -163,15 +163,25 @@ export default async function handler(req, res) {
 
   try {
     let rawJsonText = '';
-    try {
-      rawJsonText = await callGeminiModel(apiKey, 'gemini-2.5-flash', userPrompt);
-    } catch (err) {
-      if (err && (err.status === 404 || err.status === 400)) {
-        rawJsonText = await callGeminiModel(apiKey, 'gemini-2.0-flash', userPrompt);
-      } else {
-        throw err;
+    // "-latest" aliases auto-track the current model, so retirements don't break us.
+    const models = [
+      (process.env.GEMINI_MODEL || '').trim(),
+      'gemini-flash-latest',
+      'gemini-flash-lite-latest',
+      'gemini-2.5-flash',
+    ].filter(Boolean);
+    let lastErr = null;
+    for (const model of models) {
+      try {
+        rawJsonText = await callGeminiModel(apiKey, model, userPrompt);
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (!(err && (err.status === 404 || err.status === 400))) throw err;
       }
     }
+    if (lastErr) throw lastErr;
 
     const cleaned = rawJsonText
       .replace(/^```json\s*/i, '')
