@@ -84,6 +84,7 @@ import { useMobileBackClose } from '../hooks/useMobileBackClose';
 import { ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 import { MiniCalendarPopover } from '../components/MiniCalendarPopover';
 import { ExpandedCardId, TodayExpandedModal } from '../components/TodayExpandedModal';
+import { SwipeablePartnerPing } from '../components/SwipeablePartnerPing';
 
 interface TodaySectionProps {
   data: AppData;
@@ -1573,36 +1574,16 @@ export function TodaySection({
         </div>
       )}
 
-      {/* Gautos gyvos žinutės / priminimai nuo partnerio */}
+      {/* Gautos gyvos žinutės / priminimai nuo partnerio (galima paspausti „Mačiau“ arba nustumti į šoną) */}
       {incomingPings.length > 0 && (
-        <div className="space-y-2 animate-fade-in">
+        <div className="space-y-2 animate-fade-in overflow-x-clip -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 py-0.5 -my-0.5">
           {incomingPings.slice(0, 3).map((ping) => (
-            <div key={ping.id} className="flex justify-center">
-              <div
-                className="w-full sm:w-auto inline-flex flex-wrap items-center justify-between sm:justify-center gap-2.5 px-4 py-2.5 rounded-2xl border text-xs sm:text-sm"
-                style={{
-                  backgroundColor: 'var(--shared-soft)',
-                  borderColor: 'var(--shared)',
-                  color: 'var(--text)',
-                }}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <BellRing className="w-4 h-4 shrink-0" style={{ color: 'var(--shared)' }} />
-                  <span>
-                    <strong style={{ color: 'var(--shared)' }}>{partnerName}</strong>: {ping.message}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleMarkPingSeen(ping.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold cursor-pointer shrink-0"
-                  style={{ backgroundColor: 'var(--shared)', color: 'var(--shared-contrast)' }}
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  Mačiau
-                </button>
-              </div>
-            </div>
+            <SwipeablePartnerPing
+              key={ping.id}
+              ping={ping}
+              partnerName={partnerName}
+              onDismiss={handleMarkPingSeen}
+            />
           ))}
         </div>
       )}
