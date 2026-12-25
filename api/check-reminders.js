@@ -147,7 +147,40 @@ function firestoreDocUrl(projectId, docId) {
   )}/databases/(default)/documents/rooms/${encodeURIComponent(docId)}`;
 }
 
-async function readRoomPayload(projectId, roomCode) {
+function pruneExpiredPushSubscriptions(appData, expiredEndpoints) {
+  if (!appData || typeof appData !== 'object' || !expiredEndpoints || expiredEndpoints.size === 0) {
+    return { nextData: appData, removedCount: 0 };
+  }
+  const subs = appData.pushSubscriptions;
+  if (!subs || typeof subs !== 'object') {
+    return { nextData: appData, removedCount: 0 };
+  }
+
+  let removedCount = 0;
+  const nextSubs = { ...subs };
+  for (const role of ['as', 'partneris']) {
+    if (!Array.isArray(subs[role])) continue;
+    const filtered = subs[role].filter((item) => {
+      if (item && typeof item.endpoint === 'string' && expiredEndpoints.has(item.endpoint)) {
+        removedCount += 1;
+        return false;
+      }
+      return true;
+    });
+    nextSubs[role] = filtered;
+  }
+
+  if (removedCount === 0) {
+    return { nextData: appData, removedCount: 0 };
+  }
+
+  return {
+    nextData: { ...appData, pushSubscriptions: nextSubs },
+    removedCount,
+  };
+}
+
+async function readRoomEnvelope(projectId, roomCode) {
   const response = await fetch(firestoreDocUrl(projectId, roomCode), {
     method: 'GET',
     headers: { Accept: 'application/json' },
@@ -159,7 +192,34 @@ async function readRoomPayload(projectId, roomCode) {
   const doc = await response.json();
   const payloadStr = doc?.fields?.payload?.stringValue;
   if (typeof payloadStr !== 'string') return null;
-  return JSON.parse(payloadStr);
+  return {
+    schemaVersion: doc?.fields?.schemaVersion?.integerValue || '1',
+    updatedBy: doc?.fields?.updatedBy?.stringValue || 'as',
+    data: JSON.parse(payloadStr),
+  };
+}
+
+async function readRoomPayload(projectId, roomCode) {
+  const env = await readRoomEnvelope(projectId, roomCode);
+  return env ? env.data : null;
+}
+
+async function writeRoomPayload(projectId, roomCode, nextData, envelope) {
+  const response = await fetch(firestoreDocUrl(projectId, roomCode), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      fields: {
+        schemaVersion: { integerValue: String(envelope?.schemaVersion || '1') },
+        updatedAt: { stringValue: new Date().toISOString() },
+        updatedBy: { stringValue: envelope?.updatedBy === 'partneris' ? 'partneris' : 'as' },
+        payload: { stringValue: JSON.stringify(nextData) },
+      },
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`Firestore room write failed (${response.status})`);
+  }
 }
 
 async function readSentLog(projectId, logDocId) {
@@ -346,6 +406,7 @@ export default async function handler(req, res) {
     let sentNotifications = 0;
     let failedNotifications = 0;
     let logChanged = false;
+    const expiredEndpoints = new Set();
 
     for (const task of dueTasks) {
       const timeStr = String(task.reminderTime).trim();
@@ -384,14 +445,18 @@ export default async function handler(req, res) {
       );
 
       let taskSent = 0;
-      for (const r of results) {
+      results.forEach((r, idx) => {
         if (r.status === 'fulfilled') {
           taskSent += 1;
           sentNotifications += 1;
         } else {
           failedNotifications += 1;
+          const statusCode = r.reason && r.reason.statusCode;
+          if (statusCode === 404 || statusCode === 410) {
+            expiredEndpoints.add(targetSubs[idx].endpoint);
+          }
         }
-      }
+      });
 
       if (taskSent > 0) {
         const nowMs = Date.now();
@@ -430,14 +495,18 @@ export default async function handler(req, res) {
       );
 
       let roleSent = 0;
-      for (const r of results) {
+      results.forEach((r, idx) => {
         if (r.status === 'fulfilled') {
           roleSent += 1;
           sentNotifications += 1;
         } else {
           failedNotifications += 1;
+          const statusCode = r.reason && r.reason.statusCode;
+          if (statusCode === 404 || statusCode === 410) {
+            expiredEndpoints.add(targetSubs[idx].endpoint);
+          }
         }
-      }
+      });
 
       if (roleSent > 0) {
         const nowMs = Date.now();
@@ -445,6 +514,25 @@ export default async function handler(req, res) {
         warmSentCache.set(dedupKey, nowMs);
         logChanged = true;
         nudgeCount += 1;
+      }
+    }
+
+    let prunedSubscriptions = 0;
+    if (expiredEndpoints.size > 0) {
+      try {
+        const latestEnvelope = await readRoomEnvelope(projectId, roomCode);
+        if (latestEnvelope && latestEnvelope.data) {
+          const { nextData, removedCount } = pruneExpiredPushSubscriptions(
+            latestEnvelope.data,
+            expiredEndpoints
+          );
+          if (removedCount > 0) {
+            await writeRoomPayload(projectId, roomCode, nextData, latestEnvelope);
+            prunedSubscriptions = removedCount;
+          }
+        }
+      } catch {
+        // Neleidžiame prenumeratų išvalymo klaidai sustabdyti priminimų atsakymo
       }
     }
 
@@ -467,6 +555,7 @@ export default async function handler(req, res) {
       nudgeCount,
       sentNotifications,
       failedNotifications,
+      prunedSubscriptions,
       logSaved,
     });
   } catch (err) {
@@ -484,4 +573,5 @@ export {
   formatNudgeTitle,
   getPeriodicSettingsForRole,
   parseReminderMinutes,
+  pruneExpiredPushSubscriptions,
 };

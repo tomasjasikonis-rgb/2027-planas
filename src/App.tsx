@@ -167,8 +167,47 @@ export function App() {
     };
   }, [data, role, viewMode, selectedDate, selectedWeekKey, selectedMonth]);
 
+  const isLegacyFirebaseHost =
+    typeof window !== 'undefined' &&
+    /(planeris-a8e96\.web\.app|planeris-a8e96\.firebaseapp\.com)$/i.test(window.location.hostname);
+  const [legacyBannerDismissed, setLegacyBannerDismissed] = useState(false);
+
+  const primaryVercelUrl = useMemo(() => {
+    const params = new URLSearchParams();
+    if (roomCode) params.set('kambarys', roomCode);
+    if (role) params.set('role', role);
+    const qs = params.toString();
+    return `https://2027-planas.vercel.app/${qs ? `?${qs}` : ''}`;
+  }, [roomCode, role]);
+
   return (
     <ScopeLabelsProvider value={scopeLabels}>
+      {isLegacyFirebaseHost && !legacyBannerDismissed && (
+        <div
+          className="px-3 py-2 text-xs flex flex-wrap items-center justify-center gap-2 border-b"
+          style={{
+            backgroundColor: 'var(--accent-soft)',
+            borderColor: 'var(--border-strong)',
+            color: 'var(--text)',
+          }}
+        >
+          <span>Naujas pagrindinis adresas: <strong>2027-planas.vercel.app</strong></span>
+          <a
+            href={primaryVercelUrl}
+            className="btn-primary !py-1 !px-2.5 text-xs"
+          >
+            Pereiti su savo nustatymais
+          </a>
+          <button
+            type="button"
+            onClick={() => setLegacyBannerDismissed(true)}
+            className="btn-ghost !py-1 !px-2 text-xs"
+            aria-label="Slėpti pranešimą"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       <Layout
         activeSection={activeSection}
         onSelectSection={(sec) => {

@@ -27,11 +27,21 @@ export function useAppState() {
     try {
       const params = new URLSearchParams(window.location.search);
       const fromUrl = normalizeRoomCode(params.get('kambarys') ?? params.get('room') ?? '');
-      if (isValidRoomCode(fromUrl)) {
-        const merged = { ...base, roomCode: fromUrl };
+      const rawRole = (params.get('role') ?? params.get('vaidmuo') ?? '').trim().toLowerCase();
+      const urlRole: PersonRole | null =
+        rawRole === 'as' || rawRole === 'partneris' ? rawRole : null;
+      const hasRoom = isValidRoomCode(fromUrl);
+      if (hasRoom || urlRole) {
+        const merged: SyncConfig = {
+          ...base,
+          roomCode: hasRoom ? fromUrl : base.roomCode,
+          role: urlRole ?? base.role,
+        };
         saveSyncConfig(merged);
         params.delete('kambarys');
         params.delete('room');
+        params.delete('role');
+        params.delete('vaidmuo');
         const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
         window.history.replaceState({}, '', nextUrl);
         return merged;

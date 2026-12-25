@@ -1,30 +1,117 @@
 rules_version = '2';
 
+// ===============================================================
+// Assumed Data Model & Trust Boundary
+// ===============================================================
+//
+// Collection: rooms
+// Document ID: {roomCode}
+//   - Pattern: 6-40 chars, uppercase ASCII letters, digits, '_' or '-' (^[A-Z0-9_-]+$)
+//   - Used for both shared planner room docs (e.g. "SPRENDIMAI") and
+//     reminder deduplication log docs (e.g. "SPRENDIMAI__REMINDERS").
+// Fields (EXACTLY 4 required fields; no extraneous fields allowed):
+//   - schemaVersion: int (required, pinned to 1)
+//   - updatedAt: string (required, UTC ISO-8601 from Date.toISOString(),
+//       20-30 chars, format YYYY-MM-DDTHH:MM:SS(.ffffff)?Z; format-only check,
+//       and not required to be monotonic across concurrent phone edits due to clock skew)
+//   - updatedBy: string (required, enum: 'as' | 'partneris')
+//   - payload: string (required, serialized JSON object "{...}",
+//       min 2 chars, max 900,000 UTF-8 bytes)
+//
+// SECURITY NOTICE — Room-Code Trust Boundary & Future Upgrade Path:
+//   - This app currently uses unauthenticated shared room codes as bearer
+//     capabilities so active browser clients (src/lib/firebase.ts) and
+//     unauthenticated serverless REST calls (api/check-reminders.js) remain
+//     compatible without breaking active users.
+//   - Anyone who knows or guesses a valid roomCode can get/create/update that
+//     document (list and delete are strictly denied).
+//   - Future upgrade path:
+//       1. Enable Firebase Auth (e.g., Google Sign-In) on the client and store
+//          explicit member UIDs on each room document (or room membership subcollection).
+//       2. Switch api/check-reminders.js from unauthenticated Firestore REST
+//          requests to Firebase Admin SDK / GCP service-account auth.
+//       3. Require request.auth != null and verify room membership (isRoomMember)
+//          plus immutable ownership/metadata fields in both read and write rules.
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    function validRoomCode(code) {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isValidRoomCode(code) {
       return code is string
         && code.size() >= 6
         && code.size() <= 40
         && code.matches('^[A-Z0-9_-]+$');
     }
 
-    function validRoomPayload(data) {
-      return data.keys().hasAll(['payload', 'updatedAt', 'updatedBy', 'schemaVersion'])
-        && data.schemaVersion is int
-        && data.updatedAt is string
-        && (data.updatedBy == 'as' || data.updatedBy == 'partneris')
-        && data.payload is string
-        && data.payload.size() <= 900000;
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
     }
 
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validates UTC ISO-8601 timestamp format (format-only; does not enforce
+    // monotonic ordering across updates to tolerate small clock skew between devices).
+    function isValidUtcIsoTimestamp(value) {
+      return value is string
+        && value.size() >= 20
+        && value.size() <= 30
+        && value.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$');
+    }
+
+    function isValidRole(role) {
+      return role is string
+        && (role == 'as' || role == 'partneris');
+    }
+
+    function isValidJsonObjectPayload(payload) {
+      return payload is string
+        && payload.size() >= 2
+        && payload.size() <= 900000
+        && payload.toUtf8().size() <= 900000
+        && payload[0:1] == '{'
+        && payload[payload.size() - 1 : payload.size()] == '}';
+    }
+
+    // ===============================================================
+    // Domain Validators (enforced on BOTH create and update)
+    // ===============================================================
+
+    function isValidRoomDocument(data) {
+      return hasOnlyAllowedFields(data, ['payload', 'updatedAt', 'updatedBy', 'schemaVersion'])
+        && hasRequiredFields(data, ['payload', 'updatedAt', 'updatedBy', 'schemaVersion'])
+        && data.schemaVersion is int
+        && data.schemaVersion == 1
+        && isValidUtcIsoTimestamp(data.updatedAt)
+        && isValidRole(data.updatedBy)
+        && isValidJsonObjectPayload(data.payload);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
     match /rooms/{roomCode} {
-      allow get: if validRoomCode(roomCode);
+      // Single-document read by room code only; listing rooms is forbidden.
+      allow get: if isValidRoomCode(roomCode);
       allow list: if false;
-      allow create, update: if validRoomCode(roomCode) && validRoomPayload(request.resource.data);
+
+      // Full schema, type, size, and JSON-object envelope validation on both create and update.
+      allow create: if isValidRoomCode(roomCode) && isValidRoomDocument(request.resource.data);
+      allow update: if isValidRoomCode(roomCode) && isValidRoomDocument(request.resource.data);
+
+      // Disallow destructive deletion of rooms and reminder deduplication logs.
       allow delete: if false;
     }
 
+    // Explicit default deny for all other collections and subcollections.
     match /{document=**} {
       allow read, write: if false;
     }

@@ -7,6 +7,7 @@ import {
   formatNudgeTitle,
   getPeriodicSettingsForRole,
   parseReminderMinutes,
+  pruneExpiredPushSubscriptions,
 } from '../api/check-reminders.js';
 
 test('exact-time task reminders always include ⏰ emoji for MacroDroid alarm', () => {
@@ -70,4 +71,30 @@ test('parseReminderMinutes parses valid HH:MM and rejects invalid inputs', () =>
   assert.equal(parseReminderMinutes('24:00'), null);
   assert.equal(parseReminderMinutes('9:30'), null);
   assert.equal(parseReminderMinutes(null), null);
+});
+
+test('pruneExpiredPushSubscriptions removes 404/410 endpoints while preserving active ones', () => {
+  const data = {
+    days: {},
+    pushSubscriptions: {
+      as: [
+        { endpoint: 'https://fcm.googleapis.com/old-1' },
+        { endpoint: 'https://fcm.googleapis.com/active-1' },
+      ],
+      partneris: [
+        { endpoint: 'https://web.push.apple.com/old-2' },
+      ],
+    },
+  };
+  const expired = new Set([
+    'https://fcm.googleapis.com/old-1',
+    'https://web.push.apple.com/old-2',
+  ]);
+
+  const { nextData, removedCount } = pruneExpiredPushSubscriptions(data, expired);
+  assert.equal(removedCount, 2);
+  assert.deepEqual(nextData.pushSubscriptions.as, [{ endpoint: 'https://fcm.googleapis.com/active-1' }]);
+  assert.deepEqual(nextData.pushSubscriptions.partneris, []);
+  // Original object stays untouched
+  assert.equal(data.pushSubscriptions.as.length, 2);
 });

@@ -256,12 +256,17 @@ export function VoiceAssistantModal({
         return;
       }
 
-      if (autoExecute) {
+      const hasPartnerPing = parsedActions.some((a) => a.type === 'send_partner_ping');
+      if (autoExecute && !hasPartnerPing) {
         executeActions(parsedActions);
         return;
       }
 
-      setSummary(res.summary || null);
+      setSummary(
+        autoExecute && hasPartnerPing
+          ? `${res.summary || 'Paruošta!'} (Žinutę partneriui prašome patvirtinti prieš siunčiant.)`
+          : res.summary || null
+      );
       setActions(parsedActions);
       const initialChecks: Record<number, boolean> = {};
       parsedActions.forEach((_, idx) => {
@@ -442,30 +447,56 @@ export function VoiceAssistantModal({
                 finalBufferRef.current = e.target.value;
                 setInterimText('');
               }}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !busy && displayValue.trim()) {
+                  e.preventDefault();
+                  void handleAnalyze();
+                }
+              }}
               placeholder="Pvz.: Rytoj 10 val. svarbi užduotis paskambinti, į pirkinius įdėk pieno 2 l ir sugeneruok citatą apie ramybę..."
               className="input-field w-full text-sm resize-none"
               disabled={busy}
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="inline-flex items-center gap-2 text-xs cursor-pointer select-none" style={{ color: 'var(--text-muted)' }}>
+              <label
+                className="inline-flex items-center gap-2 text-xs cursor-pointer select-none"
+                style={{ color: 'var(--text-muted)' }}
+                title="Paprastas užduotis ir pirkinius įrašys iškart; žinutėms partneriui vis tiek paprašys patvirtinimo"
+              >
                 <input
                   type="checkbox"
                   checked={autoExecute}
                   onChange={toggleAutoExecute}
                   className="rounded cursor-pointer accent-[var(--accent)]"
                 />
-                Vykdyti iškart be patvirtinimo
+                Greitas režimas (įrašyti iškart)
               </label>
 
-              <button
-                type="button"
-                disabled={busy || !displayValue.trim()}
-                onClick={() => void handleAnalyze()}
-                className="btn-primary !py-2 !px-3.5 text-xs"
-              >
-                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                {busy ? 'Apdorojama...' : 'Išskaidyti su Gemini'}
-              </button>
+              <div className="flex items-center gap-1.5">
+                {displayValue.trim() && !busy && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTranscript('');
+                      finalBufferRef.current = '';
+                      setInterimText('');
+                      setError(null);
+                    }}
+                    className="btn-ghost !py-2 !px-2.5 text-xs"
+                  >
+                    Išvalyti
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busy || !displayValue.trim()}
+                  onClick={() => void handleAnalyze()}
+                  className="btn-primary !py-2 !px-3.5 text-xs"
+                >
+                  {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  {busy ? 'Apdorojama...' : autoExecute ? 'Įrašyti su Gemini' : 'Išskaidyti su Gemini'}
+                </button>
+              </div>
             </div>
           </div>
 
