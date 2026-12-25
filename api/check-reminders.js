@@ -1,4 +1,5 @@
 import * as webpushModule from 'web-push';
+import { getVapidConfig, isValidPushEndpoint, verifyPushSecret } from './_shared.js';
 
 const webpush = webpushModule.default ?? webpushModule;
 
@@ -76,29 +77,6 @@ function formatNudgeBody(tasks) {
   });
   const extra = sorted.length > 3 ? ` (+${sorted.length - 3})` : '';
   return `${preview.join(' · ')}${extra}`.slice(0, 240);
-}
-
-const ALLOWED_PUSH_HOSTS = [
-  'fcm.googleapis.com',
-  'android.googleapis.com',
-  'web.push.apple.com',
-  'updates.push.services.mozilla.com',
-  'push.services.mozilla.com',
-];
-
-function isValidPushEndpoint(endpoint) {
-  if (typeof endpoint !== 'string') return false;
-  try {
-    const parsed = new URL(endpoint);
-    if (parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
-    if (ALLOWED_PUSH_HOSTS.includes(host)) return true;
-    if (host.endsWith('.notify.windows.com')) return true;
-    if (host.endsWith('.push.apple.com')) return true;
-    return false;
-  } catch {
-    return false;
-  }
 }
 
 function getLocalNowParts(timeZone = DEFAULT_TIMEZONE, now = new Date()) {
@@ -291,21 +269,11 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
-  const configuredSecret = (process.env.PUSH_API_SECRET || '').trim();
-  if (configuredSecret) {
-    const querySecret = typeof req.query?.secret === 'string' ? req.query.secret.trim() : '';
-    const headerSecret = String(req.headers['x-push-secret'] || '').trim();
-    const authHeader = String(req.headers.authorization || '').trim();
-    const bearerSecret = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
-    const provided = headerSecret || querySecret || bearerSecret;
-    if (provided !== configuredSecret) {
-      return res.status(401).json({ ok: false, error: 'Unauthorized' });
-    }
+  if (!verifyPushSecret(req, { allowQueryOrBearer: true })) {
+    return res.status(401).json({ ok: false, error: 'Unauthorized' });
   }
 
-  const vapidPublicKey = (process.env.VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY || '').trim();
-  const vapidPrivateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
-  const vapidSubject = (process.env.VAPID_SUBJECT || 'mailto:tomas.jasikonis@gmail.com').trim();
+  const { publicKey: vapidPublicKey, privateKey: vapidPrivateKey, subject: vapidSubject } = getVapidConfig();
 
   if (!vapidPublicKey || !vapidPrivateKey) {
     return res.status(500).json({ ok: false, error: 'VAPID keys are not configured on the server' });

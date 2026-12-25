@@ -1,15 +1,4 @@
-function isAllowedOrigin(origin) {
-  if (!origin) return false;
-  if (
-    origin === 'https://planeris-a8e96.web.app' ||
-    origin === 'https://planeris-a8e96.firebaseapp.com'
-  ) {
-    return true;
-  }
-  if (/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) return true;
-  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
-  return false;
-}
+import { applyCors, verifyPushSecret } from './_shared.js';
 
 const SYSTEM_PROMPT = `Tu esi universalus lietuviško asmeninio ir poros planerio „Aiškumo Metai 2027“ balso asistentas.
 Vartotojas diktuoja arba rašo laisva lietuvių kalba vieną ar kelis prašymus iš karto.
@@ -126,13 +115,7 @@ async function callGeminiModel(apiKey, modelName, userPrompt, max503Retries = RE
 }
 
 export default async function handler(req, res) {
-  const origin = req.headers.origin || '';
-  if (isAllowedOrigin(origin)) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Vary', 'Origin');
-  }
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-push-secret');
+  applyCors(req, res, 'POST, OPTIONS');
 
   if (req.method === 'OPTIONS') {
     return res.status(204).end();
@@ -142,12 +125,8 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
-  const configuredSecret = (process.env.PUSH_API_SECRET || '').trim();
-  if (configuredSecret) {
-    const providedSecret = String(req.headers['x-push-secret'] || '').trim();
-    if (providedSecret !== configuredSecret) {
-      return res.status(401).json({ ok: false, error: 'Unauthorized' });
-    }
+  if (!verifyPushSecret(req)) {
+    return res.status(401).json({ ok: false, error: 'Unauthorized' });
   }
 
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();

@@ -12,9 +12,11 @@ import {
   applyThemeAndMode,
   loadAppData,
   loadColorMode,
+  loadLocalBackup,
   loadSyncConfig,
   loadTheme,
   saveAppData,
+  saveLocalBackup,
   saveSyncConfig,
 } from '../lib/storage';
 
@@ -203,7 +205,14 @@ export function useAppState() {
     }
   }, [firebaseAvailable, syncConfig.roomCode, syncConfig.role]);
 
+  const [localBackupMeta, setLocalBackupMeta] = useState<{ savedAt: string; reason: string } | null>(() => {
+    const existing = loadLocalBackup();
+    return existing ? { savedAt: existing.savedAt, reason: existing.reason } : null;
+  });
+
   const clearDemoData = useCallback(() => {
+    const saved = saveLocalBackup(latestDataRef.current, 'Prieš išvalant pavyzdinius duomenis');
+    if (saved) setLocalBackupMeta({ savedAt: saved.savedAt, reason: saved.reason });
     const clean = createEmptyAppData();
     saveAppData(clean);
     setData(clean);
@@ -211,10 +220,31 @@ export function useAppState() {
   }, []);
 
   const restoreDemoData = useCallback(() => {
+    const saved = saveLocalBackup(latestDataRef.current, 'Prieš atkuriant pavyzdinius duomenis');
+    if (saved) setLocalBackupMeta({ savedAt: saved.savedAt, reason: saved.reason });
     const demo = createDemoAppData();
     saveAppData(demo);
     setData(demo);
     setLocalDirtyTick((t) => t + 1);
+  }, []);
+
+  const importAppData = useCallback((imported: AppData) => {
+    const saved = saveLocalBackup(latestDataRef.current, 'Prieš importuojant failą');
+    if (saved) setLocalBackupMeta({ savedAt: saved.savedAt, reason: saved.reason });
+    const next: AppData = { ...imported, isDemoData: false, updatedAt: new Date().toISOString() };
+    saveAppData(next);
+    setData(next);
+    setLocalDirtyTick((t) => t + 1);
+  }, []);
+
+  const restoreLocalBackup = useCallback((): boolean => {
+    const backup = loadLocalBackup();
+    if (!backup) return false;
+    const restored: AppData = { ...backup.data, updatedAt: new Date().toISOString() };
+    saveAppData(restored);
+    setData(restored);
+    setLocalDirtyTick((t) => t + 1);
+    return true;
   }, []);
 
   return {
@@ -235,5 +265,8 @@ export function useAppState() {
     forceSyncNow,
     clearDemoData,
     restoreDemoData,
+    importAppData,
+    localBackupMeta,
+    restoreLocalBackup,
   };
 }

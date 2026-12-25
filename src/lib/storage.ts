@@ -277,6 +277,47 @@ export function saveAppData(data: AppData): void {
   }
 }
 
+const BACKUP_KEY = 'aiskumo_metai_2027_backup_v1';
+
+export interface LocalBackupRecord {
+  savedAt: string;
+  reason: string;
+  data: AppData;
+}
+
+export function saveLocalBackup(data: AppData, reason: string): LocalBackupRecord | null {
+  try {
+    const record: LocalBackupRecord = {
+      savedAt: new Date().toISOString(),
+      reason,
+      data,
+    };
+    localStorage.setItem(BACKUP_KEY, JSON.stringify(record));
+    return record;
+  } catch (err) {
+    console.warn('Nepavyko sukurti automatinės atsarginės kopijos:', err);
+    return null;
+  }
+}
+
+export function loadLocalBackup(): LocalBackupRecord | null {
+  try {
+    const raw = localStorage.getItem(BACKUP_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LocalBackupRecord>;
+    if (parsed && typeof parsed.savedAt === 'string' && parsed.data && typeof parsed.data === 'object') {
+      return {
+        savedAt: parsed.savedAt,
+        reason: typeof parsed.reason === 'string' ? parsed.reason : 'Atsarginė kopija',
+        data: parsed.data as AppData,
+      };
+    }
+  } catch {
+    // ignore corrupt backup
+  }
+  return null;
+}
+
 export function createId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }

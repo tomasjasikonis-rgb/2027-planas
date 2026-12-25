@@ -47,9 +47,22 @@ export function isValidRoomCode(code: string): boolean {
 
 export function generateRoomCode(): string {
   const words = ['AISKUMAS', 'RAMYBE', 'SVIESA', 'KALNAS', 'RITMAS', 'TYLA'];
-  const word = words[Math.floor(Math.random() * words.length)];
-  const num = Math.floor(1000 + Math.random() * 9000);
-  return `${word}-${num}`;
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(13);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const word = words[bytes[0] % words.length];
+  let suffix = '';
+  for (let i = 1; i < bytes.length; i += 1) {
+    if (i === 5 || i === 9) suffix += '-';
+    suffix += alphabet[bytes[i] % alphabet.length];
+  }
+  return `${word}-${suffix}`;
 }
 
 export interface RoomDocEnvelope {

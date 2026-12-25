@@ -476,6 +476,7 @@ export function applyVoiceActions(
         const dateKey = normalizeDateKey(action.date, fallbackDate);
         const rec = getDayRecord(next, dateKey);
         const log = rec.byPerson[ctx.role];
+        if (log.focuses.length >= 3) break;
         next.days[dateKey] = {
           ...rec,
           byPerson: {

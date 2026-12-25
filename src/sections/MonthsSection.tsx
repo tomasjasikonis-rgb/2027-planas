@@ -1,27 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowUpRight,
-  Camera,
-  Check,
   ChevronLeft,
   ChevronRight,
   Coffee,
   ImagePlus,
-  Layers,
-  LayoutGrid,
   Maximize2,
   Minimize2,
   Move,
-  Plus,
   RotateCcw,
   RotateCw,
   Sparkles,
   StickyNote,
   Trash2,
-  X,
 } from 'lucide-react';
-import { AppData, MonthPhoto, MonthPlan, PersonRole, ViewMode, VisibilityScope, YearSpanEvent } from '../types';
+import { AppData, MonthPhoto, MonthPlan, PersonRole, ViewMode, VisibilityScope } from '../types';
 import {
   formatLithuanianDate,
   formatShortLithuanianDate,
@@ -33,10 +26,13 @@ import {
   YEAR,
 } from '../lib/dates2027';
 import { isDayActiveForPerson } from '../lib/rhythm';
-import { createId, getRoleDisplayName } from '../lib/storage';
+import { createId } from '../lib/storage';
 import { useMobileBackClose } from '../hooks/useMobileBackClose';
-import { ScopeBadge, ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
+import { useScopeLabels } from '../components/ScopeBadge';
 import { SeasonalBannerArt } from '../components/SeasonalBannerArt';
+import { compressImageFile, getEventRibbonStyle, layoutWeekRibbons, type WeekRibbon } from './months/monthHelpers';
+import { MonthIntentionsAndFocuses } from './months/MonthIntentionsAndFocuses';
+import { MonthVisionSection } from './months/MonthVisionSection';
 
 interface MonthsSectionProps {
   data: AppData;
@@ -48,105 +44,6 @@ interface MonthsSectionProps {
   onChangeMonth: (m: number, y?: number) => void;
   onUpdateData: (updater: (prev: AppData) => AppData) => void;
   onOpenDateInToday: (dateKey: string) => void;
-}
-
-interface WeekRibbon {
-  event: YearSpanEvent;
-  startCol: number;
-  endCol: number;
-  lane: number;
-  continuesLeft: boolean;
-  continuesRight: boolean;
-}
-
-function compressImageFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const maxDim = 760;
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          const ratio = Math.min(maxDim / width, maxDim / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(reader.result as string);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.78));
-      };
-      img.onerror = reject;
-      img.src = reader.result as string;
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
-function layoutWeekRibbons(weekDates: (string | null)[], events: YearSpanEvent[]): WeekRibbon[] {
-  const validEntries = weekDates
-    .map((dk, col) => (dk ? { dk, col } : null))
-    .filter((v): v is { dk: string; col: number } => v !== null);
-  if (validEntries.length === 0) return [];
-
-  const firstEntry = validEntries[0];
-  const lastEntry = validEntries[validEntries.length - 1];
-
-  const overlapping = events
-    .filter((ev) => ev.startDate <= lastEntry.dk && ev.endDate >= firstEntry.dk)
-    .map((ev) => {
-      const startCol = validEntries.find((v) => v.dk >= ev.startDate)?.col ?? firstEntry.col;
-      let endCol = lastEntry.col;
-      for (let i = validEntries.length - 1; i >= 0; i--) {
-        if (validEntries[i].dk <= ev.endDate) {
-          endCol = validEntries[i].col;
-          break;
-        }
-      }
-      return {
-        event: ev,
-        startCol,
-        endCol,
-        continuesLeft: ev.startDate < firstEntry.dk,
-        continuesRight: ev.endDate > lastEntry.dk,
-      };
-    })
-    .sort((a, b) => a.startCol - b.startCol || b.endCol - a.endCol);
-
-  const laneEnds: number[] = [];
-  return overlapping.map((item) => {
-    let lane = laneEnds.findIndex((e) => e < item.startCol);
-    if (lane === -1) {
-      lane = laneEnds.length;
-      laneEnds.push(item.endCol);
-    } else {
-      laneEnds[lane] = item.endCol;
-    }
-    return { ...item, lane };
-  });
-}
-
-function getEventRibbonStyle(ev: YearSpanEvent) {
-  if (ev.scope === 'bendras') {
-    return {
-      bg: 'color-mix(in srgb, var(--shared) 22%, var(--surface))',
-      border: 'var(--shared)',
-      text: 'var(--text)',
-    };
-  }
-  return {
-    bg: 'color-mix(in srgb, var(--accent) 20%, var(--surface))',
-    border: 'var(--accent)',
-    text: 'var(--text)',
-  };
 }
 
 export function MonthsSection({ data, role, viewMode, onChangeViewMode, selectedMonth, selectedYear, onChangeMonth, onUpdateData, onOpenDateInToday }: MonthsSectionProps) {
@@ -915,353 +812,62 @@ export function MonthsSection({ data, role, viewMode, onChangeViewMode, selected
       </section>
 
       {/* Mėnesio intencija ir 3 fokusai */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <section className="card p-5 sm:p-6 lg:col-span-6 space-y-4">
-          <h3 className="font-serif-display text-2xl font-semibold">Mėnesio intencija</h3>
-          <div className="space-y-3">
-            <div>
-              <label className="text-xs font-medium block mb-1" style={{ color: 'var(--accent)' }}>
-                Mano intencija ({getRoleDisplayName(data, role)})
-              </label>
-              <textarea
-                rows={2}
-                value={monthPlan.intentionByPerson[role]}
-                onChange={(e) =>
-                  updateMonth((m) => ({
-                    ...m,
-                    intentionByPerson: { ...m.intentionByPerson, [role]: e.target.value },
-                  }))
-                }
-                className="input-field resize-none text-sm"
-              />
-            </div>
-            {viewMode === 'musu' && (
-              <div>
-                <label className="text-xs font-medium block mb-1" style={{ color: 'var(--shared)' }}>
-                  {scopeLabels.bendras} mėnesio intencija
-                </label>
-                <textarea
-                  rows={2}
-                  value={monthPlan.sharedIntention}
-                  onChange={(e) => updateMonth((m) => ({ ...m, sharedIntention: e.target.value }))}
-                  className="input-field resize-none text-sm"
-                />
-              </div>
-            )}
-          </div>
-        </section>
-
-        <section className="card p-5 sm:p-6 lg:col-span-6 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-serif-display text-2xl font-semibold">3 mėnesio fokusai</h3>
-            <span
-              className="px-3 py-1 rounded-full text-xs font-semibold border whitespace-nowrap shrink-0 tabular-nums"
-              style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--border-strong)', color: 'var(--accent)' }}
-            >
-              {visibleFocuses.length} / 3
-            </span>
-          </div>
-          <ul className="space-y-2">
-            {visibleFocuses.map((f) => {
-              const isShared = f.scope === 'bendras';
-              return (
-                <li
-                  key={f.id}
-                  className="flex items-center gap-3 p-3 rounded-xl border transition-colors"
-                  style={{
-                    backgroundColor: f.done ? (isShared ? 'var(--shared-soft)' : 'var(--accent-soft)') : 'var(--bg-elevated)',
-                    borderColor: f.done ? 'var(--border-strong)' : 'var(--border)',
-                    borderLeftWidth: '3px',
-                    borderLeftColor: isShared ? 'var(--shared)' : 'var(--accent)',
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateMonth((m) => ({
-                        ...m,
-                        focuses: m.focuses.map((item) => (item.id === f.id ? { ...item, done: !item.done } : item)),
-                      }))
-                    }
-                    className="w-5 h-5 rounded-full border flex items-center justify-center shrink-0 cursor-pointer"
-                    style={{
-                      backgroundColor: f.done ? (isShared ? 'var(--shared)' : 'var(--accent)') : 'transparent',
-                      borderColor: f.done ? (isShared ? 'var(--shared)' : 'var(--accent)') : 'var(--border-strong)',
-                      color: isShared ? 'var(--shared-contrast)' : 'var(--accent-contrast)',
-                    }}
-                  >
-                    {f.done && <Check className="w-3 h-3" />}
-                  </button>
-                  <span className={`flex-1 text-sm ${f.done ? 'line-through opacity-70' : ''}`}>{f.text}</span>
-                  <ScopeBadge scope={f.scope} />
-                  <button
-                    type="button"
-                    onClick={() => updateMonth((m) => ({ ...m, focuses: m.focuses.filter((item) => item.id !== f.id) }))}
-                    className="p-1 opacity-70 hover:opacity-100 cursor-pointer"
-                    style={{ color: 'var(--danger)' }}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {visibleFocuses.length < 3 && (
-            <form onSubmit={handleAddMonthFocus} className="space-y-2">
-              <input
-                type="text"
-                value={focusText}
-                onChange={(e) => setFocusText(e.target.value)}
-                placeholder="Pridėti mėnesio fokusą..."
-                className="input-field"
-              />
-              <div className="flex items-center justify-between gap-2">
-                <ScopeSelector value={focusScope} onChange={setFocusScope} compact />
-                <button type="submit" disabled={!focusText.trim()} className="btn-primary shrink-0">
-                  <Plus className="w-4 h-4" />
-                  Pridėti
-                </button>
-              </div>
-            </form>
-          )}
-        </section>
-      </div>
+      <MonthIntentionsAndFocuses
+        data={data}
+        role={role}
+        viewMode={viewMode}
+        scopeLabels={scopeLabels}
+        monthPlan={monthPlan}
+        visibleFocuses={visibleFocuses}
+        focusText={focusText}
+        focusScope={focusScope}
+        onChangeFocusText={setFocusText}
+        onChangeFocusScope={setFocusScope}
+        onUpdateMonth={updateMonth}
+        onAddMonthFocus={handleAddMonthFocus}
+      />
 
       {/* Laisvai stumdoma Vizijų lenta + Nuotraukų juosta */}
-      <section className="card p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div>
-            <h3 className="font-serif-display text-2xl sm:text-3xl font-semibold flex items-center gap-2">
-              <Camera className="w-5 h-5" style={{ color: 'var(--accent)' }} />
-              Vizijų lenta ir nuotraukų juosta
-            </h3>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              {galleryMode === 'lenta'
-                ? 'Tempkite nuotraukas ir mintis pele arba pirštu · Keiskite dydį, kampą arba atverkite per visą ekraną.'
-                : 'Šio mėnesio akimirkų ir užrašų juosta.'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg p-0.5 border" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)' }}>
-              <button
-                type="button"
-                onClick={() => setGalleryMode('lenta')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer"
-                style={{
-                  backgroundColor: galleryMode === 'lenta' ? 'var(--surface-hover)' : 'transparent',
-                  color: galleryMode === 'lenta' ? 'var(--text)' : 'var(--text-muted)',
-                }}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                Vizijų lenta
-              </button>
-              <button
-                type="button"
-                onClick={() => setGalleryMode('juosta')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer"
-                style={{
-                  backgroundColor: galleryMode === 'juosta' ? 'var(--surface-hover)' : 'transparent',
-                  color: galleryMode === 'juosta' ? 'var(--text)' : 'var(--text-muted)',
-                }}
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                Juosta
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setNoteFormOpen((o) => !o);
-                setPhotoFormOpen(false);
-              }}
-              className="btn-ghost text-xs"
-            >
-              <StickyNote className="w-3.5 h-3.5" />
-              Pridėti mintį
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPhotoFormOpen((o) => !o);
-                setNoteFormOpen(false);
-              }}
-              className="btn-primary text-xs"
-            >
-              <ImagePlus className="w-3.5 h-3.5" />
-              Pridėti nuotrauką
-            </button>
-          </div>
-        </div>
-
-        {noteFormOpen && (
-          <form onSubmit={handleAddNoteCard} className="card-soft p-4 space-y-3 animate-fade-in">
-            <input
-              type="text"
-              value={noteCardText}
-              onChange={(e) => setNoteCardText(e.target.value)}
-              placeholder="Trumpa minties kortelė..."
-              className="input-field"
-              autoFocus
-            />
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setNoteFormOpen(false)} className="btn-ghost text-xs">
-                Atšaukti
-              </button>
-              <button type="submit" disabled={!noteCardText.trim()} className="btn-primary text-xs">
-                Pridėti
-              </button>
-            </div>
-          </form>
-        )}
-
-        {photoFormOpen && (
-          <form onSubmit={handleAddPhoto} className="card-soft p-4 space-y-3 animate-fade-in">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input type="file" accept="image/*" onChange={handleFileUpload} className="input-field !py-1.5 text-xs" />
-              <input
-                type="url"
-                value={photoUrlInput.startsWith('data:') ? '' : photoUrlInput}
-                onChange={(e) => setPhotoUrlInput(e.target.value)}
-                placeholder="Arba nuotraukos nuoroda https://..."
-                className="input-field text-xs"
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
-              <input
-                type="text"
-                value={photoCaption}
-                onChange={(e) => setPhotoCaption(e.target.value)}
-                placeholder="Prierašas..."
-                className="input-field text-sm"
-              />
-              <input
-                type="date"
-                min={toDateKey(selectedYear, selectedMonth, 1)}
-                max={toDateKey(selectedYear, selectedMonth, daysInMonth)}
-                value={photoDate}
-                onChange={(e) => setPhotoDate(e.target.value)}
-                className="input-field text-sm"
-              />
-              <div className="flex items-center justify-between gap-2">
-                <ScopeSelector value={photoScope} onChange={setPhotoScope} compact />
-                <button type="submit" className="btn-primary text-xs shrink-0">
-                  Išsaugoti
-                </button>
-              </div>
-            </div>
-            {photoError && (
-              <p className="text-xs" style={{ color: 'var(--danger)' }}>
-                {photoError}
-              </p>
-            )}
-          </form>
-        )}
-
-        {galleryMode === 'juosta' ? (
-          visiblePhotos.length === 0 ? (
-            <div className="card-soft p-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-              Šiam mėnesiui nuotraukų dar nėra. Pridėkite pirmą akimirką viršuje.
-            </div>
-          ) : (
-            <div className="flex gap-4 overflow-x-auto pb-2 snap-x">
-              {visiblePhotos.map((photo) => (
-                <figure
-                  key={photo.id}
-                  className="w-64 sm:w-72 shrink-0 snap-start rounded-xl overflow-hidden border card-interactive"
-                  style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)' }}
-                >
-                  {photo.isNoteCard || !photo.imageUrl ? (
-                    <div className="aspect-[3/2] p-5 flex items-center justify-center text-center font-sans not-italic text-base font-semibold leading-relaxed">
-                      „{photo.caption}“
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setLightboxPhoto({ imageUrl: photo.imageUrl, caption: photo.caption, date: photo.date })}
-                      className="block w-full aspect-[3/2] overflow-hidden cursor-pointer"
-                    >
-                      <img src={photo.imageUrl} alt={photo.caption} className="w-full h-full object-cover transition-transform duration-300 hover:scale-105" />
-                    </button>
-                  )}
-                  <figcaption className="p-3 space-y-1.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-medium">{photo.caption}</p>
-                      <button
-                        type="button"
-                        onClick={() => updateMonth((m) => ({ ...m, photos: m.photos.filter((p) => p.id !== photo.id) }))}
-                        className="p-1 opacity-60 hover:opacity-100 cursor-pointer"
-                        style={{ color: 'var(--danger)' }}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between text-xs">
-                      <span style={{ color: 'var(--text-subtle)' }}>{formatShortLithuanianDate(photo.date)}</span>
-                      <ScopeBadge scope={photo.scope} />
-                    </div>
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-          )
-        ) : (
-          renderVisionCanvas(false)
-        )}
-      </section>
-
-      {/* Pilno ekrano interaktyvi Vizijų lenta */}
-      {boardFullscreen &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[100] flex flex-col justify-center p-4 sm:p-6 animate-fade-in"
-            style={{ backgroundColor: 'rgba(5, 6, 9, 0.94)', backdropFilter: 'blur(12px)' }}
-            onClick={() => setBoardFullscreen(false)}
-          >
-            <div className="w-full max-w-6xl mx-auto space-y-3" onClick={(e) => e.stopPropagation()}>
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-[11px] uppercase tracking-[0.2em]" style={{ color: 'var(--accent)' }}>
-                    Vizijų lenta · 2027
-                  </p>
-                  <h3 className="font-serif-display text-3xl font-semibold leading-none mt-0.5">
-                    {MONTHS_LT[selectedMonth - 1]}
-                  </h3>
-                </div>
-                <button type="button" onClick={() => setBoardFullscreen(false)} className="btn-ghost !p-2" aria-label="Uždaryti pilną ekraną">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              {renderVisionCanvas(true)}
-            </div>
-          </div>,
-          document.body
-        )}
-
-      {/* Nuotraukos peržiūra */}
-      {lightboxPhoto &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 animate-fade-in"
-            style={{ backgroundColor: 'rgba(4, 5, 8, 0.9)', backdropFilter: 'blur(8px)' }}
-            onClick={() => setLightboxPhoto(null)}
-          >
-            <div className="card max-w-2xl w-full overflow-hidden" onClick={(e) => e.stopPropagation()}>
-              <img src={lightboxPhoto.imageUrl} alt={lightboxPhoto.caption} className="w-full max-h-[70dvh] object-contain bg-black/50" />
-              <div className="p-4 flex items-center justify-between">
-                <div>
-                  <p className="font-semibold text-sm">{lightboxPhoto.caption}</p>
-                  <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    {formatLithuanianDate(lightboxPhoto.date)}
-                  </p>
-                </div>
-                <button type="button" onClick={() => setLightboxPhoto(null)} className="btn-ghost !p-2" aria-label="Uždaryti nuotrauką">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      <MonthVisionSection
+        selectedYear={selectedYear}
+        selectedMonth={selectedMonth}
+        daysInMonth={daysInMonth}
+        galleryMode={galleryMode}
+        onChangeGalleryMode={setGalleryMode}
+        noteFormOpen={noteFormOpen}
+        onToggleNoteForm={() => {
+          setNoteFormOpen((o) => !o);
+          setPhotoFormOpen(false);
+        }}
+        onCloseNoteForm={() => setNoteFormOpen(false)}
+        noteCardText={noteCardText}
+        onChangeNoteCardText={setNoteCardText}
+        onAddNoteCard={handleAddNoteCard}
+        photoFormOpen={photoFormOpen}
+        onTogglePhotoForm={() => {
+          setPhotoFormOpen((o) => !o);
+          setNoteFormOpen(false);
+        }}
+        photoUrlInput={photoUrlInput}
+        onChangePhotoUrlInput={setPhotoUrlInput}
+        photoCaption={photoCaption}
+        onChangePhotoCaption={setPhotoCaption}
+        photoDate={photoDate}
+        onChangePhotoDate={setPhotoDate}
+        photoScope={photoScope}
+        onChangePhotoScope={setPhotoScope}
+        photoError={photoError}
+        onFileUpload={handleFileUpload}
+        onAddPhoto={handleAddPhoto}
+        visiblePhotos={visiblePhotos}
+        onUpdateMonth={updateMonth}
+        renderVisionCanvas={renderVisionCanvas}
+        boardFullscreen={boardFullscreen}
+        onCloseBoardFullscreen={() => setBoardFullscreen(false)}
+        lightboxPhoto={lightboxPhoto}
+        onOpenLightboxPhoto={setLightboxPhoto}
+        onCloseLightboxPhoto={() => setLightboxPhoto(null)}
+      />
     </div>
   );
 }

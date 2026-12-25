@@ -13,7 +13,7 @@
 - **Legacy Firebase Hosting mirror (`planeris-a8e96.web.app`):**
   - `.github/workflows/deploy-firebase.yml` is manual (`workflow_dispatch`) only; the old domain shows a 1-click migration banner carrying `?kambarys=&role=` to `https://2027-planas.vercel.app`.
 - **Required workflow after any code change:**
-  1. Run `npm test && npm run build` and confirm 0 errors.
+  1. Run `npm run check` (`npm test && npm run build`) and confirm 0 errors.
   2. **Automatically commit and push directly to `main`** (`git add ... && git commit -m "..." && git push origin main`).
   3. Do **NOT** create branches or ask whether to open a Pull Request unless Tomas explicitly asks for one.
   4. Never commit `.env.local`, `.vercel`, `.firebase`, or `firebase-debug.log`.
@@ -25,22 +25,20 @@
 - Never re-trigger local foreground `⏰` task notifications when opening the app (avoid duplicate alarms).
 
 ## 4. Quick Project Map (Save Exploration Tokens)
-- `src/App.tsx` — root shell, lazy-loaded tabs & modals, legacy-domain migration banner, floating Voice Assistant button.
+- `src/main.tsx` — root mount wrapped in `ErrorBoundary`, Service Worker registration + PWA update event.
+- `src/App.tsx` — root shell, `PwaUpdateBanner`, legacy-domain migration banner, lazy-loaded tabs & modals, floating Voice Assistant button.
 - `src/types.ts` — all core TypeScript types (`AppData`, `DailyTask`, `PersonRole`, `ViewMode`, `VisibilityScope`, etc.).
-- `src/hooks/useAppState.ts` — app state, theme/colorMode, `?kambarys=&role=` URL migration/join, localStorage + Firestore real-time sync.
-- `src/lib/` — `firebase.ts` (Firestore room sync), `storage.ts` (local persistence & scope labels), `dates2027.ts`, `pushNotifications.ts` (Web Push + same-origin `/api/send-push`), `voiceAssistant.ts` (Gemini client + 503 retries + action executor), `demoData.ts`.
-- `src/sections/TodaySection.tsx` — Today tab orchestrator (date header, partner pings, reminders, undo toast) composing focused sub-cards in `src/sections/today/`:
-  - `todayHelpers.ts` (quotes, slots, pace options, image compression, chime)
-  - `useTodayBentoLayout.tsx` (desktop 2D Bento/Masonry layout & card edit toolbar)
-  - `TodayTasksCard.tsx` (Rytas/Diena/Vakaras tasks, drag-drop, inline add/edit, weekly import)
-  - `TodayProgressCard.tsx` (progress ring)
-  - `TodayFocusCard.tsx` (max 3 daily focuses)
-  - `TodayHabitsCard.tsx` (habits & water tracker)
-  - `TodayVisionCard.tsx` (vision board photos)
-  - `TodayQuoteCard.tsx` (daily quote & insight)
-  - `TodayEveningCard.tsx` (evening review & move undone to tomorrow)
-- Other lazy-loaded sections: `WeekSection.tsx`, `MonthsSection.tsx`, `MountainSection.tsx`, `DiscoverySection.tsx`, `ListsSection.tsx`.
-- `src/components/` — `Layout.tsx`, `TodayExpandedModal.tsx`, `SyncSettingsModal.tsx`, `VoiceAssistantModal.tsx` (with safe quick-apply mode), `QuickSearchModal.tsx`, `ScopeBadge.tsx`.
-- `api/` — Vercel serverless ESM functions: `voice-assistant.js` (Gemini with 503 retries, model fallbacks & `⏰` ping guard), `check-reminders.js` (exact `⏰` reminders, gentle nudges & auto-pruning 404/410 expired Push endpoints), `send-push.js` (Web Push dispatch).
+- `src/hooks/useAppState.ts` — app state, theme/colorMode, `?kambarys=&role=` URL migration, automatic localStorage backup before clear/import, Firestore real-time sync.
+- `src/lib/` — `firebase.ts` (Firestore room sync + crypto room-code generator), `storage.ts` (local persistence & automatic local backup), `dates2027.ts`, `pushNotifications.ts` (Web Push + same-origin `/api/send-push`), `voiceAssistant.ts` (Gemini client + 503 retries + action executor), `demoData.ts`.
+- `src/sections/TodaySection.tsx` + `src/sections/today/`:
+  - `todayHelpers.ts`, `useTodayBentoLayout.tsx`, `TodayHeaderAndPings.tsx`, `TodayTasksCard.tsx`, `TodayProgressCard.tsx`, `TodayFocusCard.tsx`, `TodayHabitsCard.tsx`, `TodayVisionCard.tsx`, `TodayQuoteCard.tsx`, `TodayEveningCard.tsx`.
+- `src/sections/MonthsSection.tsx` + `src/sections/months/` (`monthHelpers.ts`, `MonthIntentionsAndFocuses.tsx`, `MonthVisionSection.tsx`).
+- `src/sections/MountainSection.tsx` + `src/sections/mountain/` (`mountainHelpers.ts`, `YearMatrixViews.tsx`, `YearEventModal.tsx`).
+- Other lazy-loaded sections: `WeekSection.tsx`, `DiscoverySection.tsx`, `ListsSection.tsx`.
+- `src/components/`:
+  - `Layout.tsx`, `ErrorBoundary.tsx`, `PwaUpdateBanner.tsx`, `QuickSearchModal.tsx`, `ScopeBadge.tsx`, `VoiceAssistantModal.tsx` (safe quick-apply mode).
+  - `SyncSettingsModal.tsx` + `src/components/sync-settings/` (`PushAndRemindersPanel.tsx`, `ThemePickerSection.tsx`, `DataManagementSection.tsx`).
+  - `TodayExpandedModal.tsx` + `src/components/today-expanded/` (`ExpandedVisionPanel.tsx`, `ExpandedTasksAndProgressPanels.tsx`, `ExpandedFocusAndHabitsPanels.tsx`, `ExpandedQuoteAndEveningPanels.tsx`).
+- `api/` — Vercel serverless ESM functions: `_shared.js` (CORS, secret auth, Push host validation, VAPID config), `voice-assistant.js` (Gemini with 503 retries, model fallbacks & `⏰` guard), `check-reminders.js` (exact `⏰` reminders, gentle nudges & auto-pruning 404/410 Push endpoints), `send-push.js`.
 - `firestore.rules` — strict 4-field schema, UTF-8 byte cap, JSON object framing, non-deletable/non-listable `/rooms/{roomCode}`.
-- `tests/` — fast zero-dependency `node --test` suites (`npm test`).
+- `tests/` — fast zero-dependency `node --test` suites (`npm test` / `npm run check`) covering APIs, `⏰` safety, `dates2027`, and `voiceAssistant` action execution.

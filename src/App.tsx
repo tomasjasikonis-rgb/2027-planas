@@ -6,6 +6,8 @@ import { removePushEndpoints, upsertPushSubscription } from './lib/pushNotificat
 import { getScopeLabels } from './lib/storage';
 import { useAppState } from './hooks/useAppState';
 import { Layout } from './components/Layout';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { PwaUpdateBanner } from './components/PwaUpdateBanner';
 import type { SearchJumpTarget } from './components/QuickSearchModal';
 import { ScopeLabelsProvider } from './components/ScopeBadge';
 import { TodaySection } from './sections/TodaySection';
@@ -69,6 +71,9 @@ export function App() {
     forceSyncNow,
     clearDemoData,
     restoreDemoData,
+    importAppData,
+    localBackupMeta,
+    restoreLocalBackup,
   } = useAppState();
 
   const [activeSection, setActiveSection] = useState<NavSection>('siandiena');
@@ -182,6 +187,7 @@ export function App() {
 
   return (
     <ScopeLabelsProvider value={scopeLabels}>
+      <PwaUpdateBanner />
       {isLegacyFirebaseHost && !legacyBannerDismissed && (
         <div
           className="px-3 py-2 text-xs flex flex-wrap items-center justify-center gap-2 border-b"
@@ -227,76 +233,78 @@ export function App() {
         onClearDemoData={clearDemoData}
       >
         <div key={activeSection} className="animate-section-enter">
-          <Suspense fallback={<SectionLoadingFallback />}>
-            {activeSection === 'siandiena' && (
-              <TodaySection
-                data={data}
-                role={role}
-                viewMode={viewMode}
-                onChangeViewMode={setViewMode}
-                selectedDate={selectedDate}
-                onChangeDate={setSelectedDate}
-                onUpdateData={updateData}
-              />
-            )}
-            {activeSection === 'savaite' && (
-              <WeekSection
-                data={data}
-                role={role}
-                viewMode={viewMode}
-                onChangeViewMode={setViewMode}
-                selectedWeekKey={selectedWeekKey}
-                onChangeWeekKey={setSelectedWeekKey}
-                onUpdateData={updateData}
-                onOpenDateInToday={handleOpenDateInToday}
-              />
-            )}
-            {activeSection === 'menesiai' && (
-              <MonthsSection
-                data={data}
-                role={role}
-                viewMode={viewMode}
-                onChangeViewMode={setViewMode}
-                selectedMonth={selectedMonth}
-                selectedYear={selectedYear}
-                onChangeMonth={(m, y) => {
-                  setSelectedMonth(m);
-                  if (typeof y === 'number') setSelectedYear(y);
-                }}
-                onUpdateData={updateData}
-                onOpenDateInToday={handleOpenDateInToday}
-              />
-            )}
-            {activeSection === 'metai' && (
-              <MountainSection
-                data={data}
-                role={role}
-                viewMode={viewMode}
-                onChangeViewMode={setViewMode}
-                onUpdateData={updateData}
-                onOpenDateInToday={handleOpenDateInToday}
-              />
-            )}
-            {activeSection === 'atradimas' && (
-              <DiscoverySection
-                data={data}
-                role={role}
-                viewMode={viewMode}
-                onChangeViewMode={setViewMode}
-                referenceDate={selectedDate}
-                onUpdateData={updateData}
-              />
-            )}
-            {activeSection === 'sarasai' && (
-              <ListsSection
-                data={data}
-                role={role}
-                viewMode={viewMode}
-                onChangeViewMode={setViewMode}
-                onUpdateData={updateData}
-              />
-            )}
-          </Suspense>
+          <ErrorBoundary compact>
+            <Suspense fallback={<SectionLoadingFallback />}>
+              {activeSection === 'siandiena' && (
+                <TodaySection
+                  data={data}
+                  role={role}
+                  viewMode={viewMode}
+                  onChangeViewMode={setViewMode}
+                  selectedDate={selectedDate}
+                  onChangeDate={setSelectedDate}
+                  onUpdateData={updateData}
+                />
+              )}
+              {activeSection === 'savaite' && (
+                <WeekSection
+                  data={data}
+                  role={role}
+                  viewMode={viewMode}
+                  onChangeViewMode={setViewMode}
+                  selectedWeekKey={selectedWeekKey}
+                  onChangeWeekKey={setSelectedWeekKey}
+                  onUpdateData={updateData}
+                  onOpenDateInToday={handleOpenDateInToday}
+                />
+              )}
+              {activeSection === 'menesiai' && (
+                <MonthsSection
+                  data={data}
+                  role={role}
+                  viewMode={viewMode}
+                  onChangeViewMode={setViewMode}
+                  selectedMonth={selectedMonth}
+                  selectedYear={selectedYear}
+                  onChangeMonth={(m, y) => {
+                    setSelectedMonth(m);
+                    if (typeof y === 'number') setSelectedYear(y);
+                  }}
+                  onUpdateData={updateData}
+                  onOpenDateInToday={handleOpenDateInToday}
+                />
+              )}
+              {activeSection === 'metai' && (
+                <MountainSection
+                  data={data}
+                  role={role}
+                  viewMode={viewMode}
+                  onChangeViewMode={setViewMode}
+                  onUpdateData={updateData}
+                  onOpenDateInToday={handleOpenDateInToday}
+                />
+              )}
+              {activeSection === 'atradimas' && (
+                <DiscoverySection
+                  data={data}
+                  role={role}
+                  viewMode={viewMode}
+                  onChangeViewMode={setViewMode}
+                  referenceDate={selectedDate}
+                  onUpdateData={updateData}
+                />
+              )}
+              {activeSection === 'sarasai' && (
+                <ListsSection
+                  data={data}
+                  role={role}
+                  viewMode={viewMode}
+                  onChangeViewMode={setViewMode}
+                  onUpdateData={updateData}
+                />
+              )}
+            </Suspense>
+          </ErrorBoundary>
         </div>
       </Layout>
 
@@ -323,7 +331,9 @@ export function App() {
             onForceSync={forceSyncNow}
             onClearDemoData={clearDemoData}
             onRestoreDemoData={restoreDemoData}
-            onImportData={(imported) => updateData(() => ({ ...imported, isDemoData: false }))}
+            onImportData={importAppData}
+            localBackupMeta={localBackupMeta}
+            onRestoreLocalBackup={restoreLocalBackup}
             onSavePushSubscription={(targetRole: PersonRole, sub: PushSubscriptionRecord) =>
               updateData((prev) => ({
                 ...prev,

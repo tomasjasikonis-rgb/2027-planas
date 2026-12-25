@@ -1,19 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  BellRing,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Eye,
-  Heart,
-  LayoutGrid,
   Maximize2,
   Moon,
   Quote,
   RotateCcw,
-  Send,
   Sparkles,
   Target,
   X,
@@ -31,7 +22,6 @@ import {
 } from '../types';
 import {
   addDays,
-  formatLithuanianDate,
   getDefault2027Today,
   getMondayWeekdayIndex,
   getWeekKeyForDate,
@@ -44,19 +34,14 @@ import { createId, getRoleDisplayName } from '../lib/storage';
 import { showLocalPhoneNotification } from '../lib/calendarExport';
 import {
   getCurrentDevicePushEndpoint,
-  getPushEnvironmentInfo,
-  isWebPushConfigured,
   removePushEndpoints,
   sendWebPushNotification,
   subscribeCurrentDeviceToPush,
   upsertPushSubscription,
 } from '../lib/pushNotifications';
-import { ALL_TODAY_CARDS, isDefaultDesktopLayout } from '../lib/todayLayout';
 import { useMobileBackClose } from '../hooks/useMobileBackClose';
 import { useScopeLabels } from '../components/ScopeBadge';
-import { MiniCalendarPopover } from '../components/MiniCalendarPopover';
 import type { ExpandedCardId } from '../components/TodayExpandedModal';
-import { SwipeablePartnerPing } from '../components/SwipeablePartnerPing';
 import {
   AUTO_QUOTES,
   COLLAPSE_STORAGE_KEY,
@@ -66,6 +51,7 @@ import {
   UndoToastState,
 } from './today/todayHelpers';
 import { useTodayBentoLayout } from './today/useTodayBentoLayout';
+import { TodayHeaderAndPings } from './today/TodayHeaderAndPings';
 import { TaskEditDraft, TodayTasksCard } from './today/TodayTasksCard';
 import { TodayProgressCard } from './today/TodayProgressCard';
 import { TodayFocusCard } from './today/TodayFocusCard';
@@ -973,356 +959,63 @@ export function TodaySection({
 
   return (
     <div className="space-y-5">
-      {/* Švelnus priminimo pranešimas, kai ateina užduoties priminimo laikas (su +10 min. Snausti) */}
-      {activeReminderBanner && (
-        <div className="flex justify-center animate-fade-in">
-          <div
-            className="inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-2.5 rounded-2xl border text-xs sm:text-sm"
-            style={{
-              backgroundColor: 'var(--accent-soft)',
-              borderColor: 'var(--accent)',
-              color: 'var(--text)',
-            }}
-          >
-            <BellRing className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
-            <span>
-              Priminimas <strong>{activeReminderBanner.time}</strong>: {activeReminderBanner.text}
-            </span>
-            <button
-              type="button"
-              onClick={handleSnoozeActiveReminder}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-xs font-semibold cursor-pointer"
-              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
-              title="Atidėti priminimą 10 minučių"
-            >
-              <Clock className="w-3 h-3" />
-              Snausti +10 min.
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveReminderBanner(null)}
-              className="p-1.5 rounded-lg cursor-pointer hover:bg-black/15"
-              aria-label="Uždaryti priminimą"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Gautos gyvos žinutės / priminimai nuo partnerio (galima paspausti „Mačiau“ arba nustumti į šoną) */}
-      {incomingPings.length > 0 && (
-        <div className="space-y-2 animate-fade-in overflow-x-clip -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 py-0.5 -my-0.5">
-          {incomingPings.slice(0, 3).map((ping) => (
-            <SwipeablePartnerPing
-              key={ping.id}
-              ping={ping}
-              partnerName={partnerName}
-              onDismiss={handleMarkPingSeen}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Tylus partnerio motyvacinis pranešimas viršuje */}
-      {showPartnerBanner && (
-        <div className="flex justify-center animate-fade-in">
-          <div
-            className="inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-2 rounded-2xl border text-xs sm:text-[13px]"
-            style={{
-              backgroundColor: 'color-mix(in srgb, var(--accent-soft) 55%, var(--surface))',
-              borderColor: 'color-mix(in srgb, var(--accent) 32%, var(--border))',
-            }}
-          >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
-            <span>
-              <strong>{partnerName}</strong> dienos progresas jau <strong>{partnerPct} %</strong> (atlikta {partnerDone} iš {partnerTasks.length} užduočių!)
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                onUpdateData((prev) => ({
-                  ...prev,
-                  partnerCheersSent: { ...(prev.partnerCheersSent ?? {}), [selectedDate]: true },
-                }));
-                const partnerSubs = data.pushSubscriptions?.[otherRole] ?? [];
-                if (partnerSubs.length > 0) {
-                  const myName = getRoleDisplayName(data, role);
-                  void sendWebPushNotification({
-                    subscriptions: partnerSubs,
-                    title: `${myName} siunčia palaikymą ❤️`,
-                    body: 'Puikus šiandienos progresas!',
-                    url: '/',
-                    tag: 'partner-cheer',
-                  });
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-semibold cursor-pointer transition-all hover:brightness-110"
-              style={{
-                backgroundColor: cheerSent ? 'var(--rest-soft)' : 'var(--shared-soft)',
-                borderColor: cheerSent ? 'var(--rest)' : 'var(--shared)',
-                color: cheerSent ? 'var(--rest)' : 'var(--shared)',
-              }}
-            >
-              <Heart className="w-3 h-3 fill-current" />
-              {cheerSent ? 'Palaikymas išsiųstas' : 'Nusiųsti palaikymą'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setBannerDismissed(true)}
-              className="p-1 rounded-lg opacity-65 hover:opacity-100 cursor-pointer"
-              style={{ color: 'var(--text-muted)' }}
-              aria-label="Uždaryti pranešimą"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Lygiuota dienos antraštė + Mini kalendorius + Grįžti į šiandieną + Greitas priminimas partneriui */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3.5 pb-1">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-[11px] uppercase tracking-[0.22em] font-semibold" style={{ color: activeModeColor }}>
-              Šiandiena · {viewMode === 'musu' ? scopeLabels.bendras : scopeLabels.as}
-            </p>
-            <button
-              type="button"
-              onClick={() => setPingFormOpen((o) => !o)}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer transition-colors hover:bg-[var(--surface-hover)] active:scale-95"
-              style={{
-                backgroundColor: pingSentNotice ? 'var(--rest-soft)' : 'var(--surface-soft)',
-                borderColor: pingSentNotice ? 'var(--rest)' : 'var(--border)',
-                color: pingSentNotice ? 'var(--rest)' : 'var(--text-muted)',
-              }}
-              title={`Nusiųsti greitą pranešimą (${partnerName})`}
-            >
-              <BellRing className="w-3 h-3" style={{ color: pingSentNotice ? 'var(--rest)' : 'var(--shared)' }} />
-              {pingSentNotice ?? `Priminimas: ${partnerName}`}
-            </button>
-            <button
-              type="button"
-              onClick={() => setLayoutEditMode((m) => !m)}
-              className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer transition-all hover:bg-[var(--surface-hover)] active:scale-95"
-              style={{
-                backgroundColor: layoutEditMode ? 'var(--accent)' : 'var(--surface-soft)',
-                borderColor: layoutEditMode ? 'var(--accent)' : 'var(--border)',
-                color: layoutEditMode ? 'var(--accent-contrast)' : 'var(--text-muted)',
-              }}
-              title="Keisti kortelių dydžius (S / M / L) ir vietą šiame kompiuteryje"
-            >
-              {layoutEditMode ? <Check className="w-3 h-3" /> : <LayoutGrid className="w-3 h-3" style={{ color: 'var(--accent)' }} />}
-              {layoutEditMode ? 'Baigti redagavimą' : 'Redaguoti išdėstymą'}
-            </button>
-            {layoutEditMode && !isDefaultDesktopLayout(desktopLayout) && (
-              <button
-                type="button"
-                onClick={handleResetDesktopLayout}
-                className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
-                style={{
-                  backgroundColor: 'var(--surface-soft)',
-                  borderColor: 'var(--border)',
-                  color: 'var(--text-muted)',
-                }}
-                title="Grąžinti pradinį kortelių išdėstymą"
-              >
-                <RotateCcw className="w-3 h-3" />
-                Atstatyti pradinį
-              </button>
-            )}
-          </div>
-          <h2 className="font-sans text-2xl sm:text-[30px] font-extrabold tracking-[-0.025em] leading-tight mt-1">
-            {formatLithuanianDate(selectedDate)}
-          </h2>
-        </div>
-
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={() => onChangeDate(addDays(selectedDate, -1))}
-            disabled={selectedDate <= MIN_DATE_KEY}
-            className="h-11 w-11 sm:h-[38px] sm:w-[38px] rounded-xl border flex items-center justify-center cursor-pointer disabled:opacity-35 hover:bg-[var(--surface-hover)] active:scale-95 transition-all shrink-0"
-            style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)', color: 'var(--text)' }}
-            aria-label="Ankstesnė diena"
-            title="Ankstesnė diena (←)"
-          >
-            <ChevronLeft className="w-4.5 h-4.5 sm:w-4 sm:h-4" />
-          </button>
-
-          <MiniCalendarPopover selectedDate={selectedDate} onSelectDate={onChangeDate} data={data} />
-
-          <button
-            type="button"
-            onClick={() => onChangeDate(addDays(selectedDate, 1))}
-            disabled={selectedDate >= MAX_DATE_KEY}
-            className="h-11 w-11 sm:h-[38px] sm:w-[38px] rounded-xl border flex items-center justify-center cursor-pointer disabled:opacity-35 hover:bg-[var(--surface-hover)] active:scale-95 transition-all shrink-0"
-            style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)', color: 'var(--text)' }}
-            aria-label="Kita diena"
-            title="Kita diena (→)"
-          >
-            <ChevronRight className="w-4.5 h-4.5 sm:w-4 sm:h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onChangeDate(defaultToday)}
-            className="h-11 sm:h-[38px] px-3 sm:px-3.5 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer transition-all hover:bg-[var(--surface-hover)] active:scale-95 whitespace-nowrap shrink-0"
-            style={{
-              backgroundColor: selectedDate === defaultToday ? 'var(--accent-soft)' : 'var(--bg-elevated)',
-              borderColor: selectedDate === defaultToday ? 'var(--accent)' : 'var(--border)',
-              color: selectedDate === defaultToday ? 'var(--accent)' : 'var(--text)',
-            }}
-            title="Grįžti į šiandieną (T)"
-          >
-            <span className="sm:hidden">Šiandien</span>
-            <span className="hidden sm:inline">Grįžti į šiandieną</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Greitas pranešimo / priminimo siuntimas partneriui */}
-      {pingFormOpen && (() => {
-        const mySubs = data.pushSubscriptions?.[role] ?? [];
-        const partnerSubs = data.pushSubscriptions?.[otherRole] ?? [];
-        const thisDeviceRegistered = Boolean(
-          devicePushEndpoint && mySubs.some((s) => s.endpoint === devicePushEndpoint)
-        );
-        const pushEnv = getPushEnvironmentInfo();
-        const pushConfigured = isWebPushConfigured();
-        return (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSendPartnerPing(pingDraft);
-            }}
-            className="card p-4 space-y-3 animate-fade-in"
-            style={{ borderColor: 'var(--shared)' }}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--shared)' }}>
-                  <BellRing className="w-3.5 h-3.5" />
-                  Nusiųsti pranešimą · {partnerName}
-                </span>
-                <span
-                  className="text-[11px] font-medium px-2 py-0.5 rounded-full"
-                  style={{
-                    backgroundColor: partnerSubs.length > 0 ? 'var(--rest-soft)' : 'var(--surface-soft)',
-                    color: partnerSubs.length > 0 ? 'var(--rest)' : 'var(--text-muted)',
-                  }}
-                >
-                  {partnerSubs.length > 0
-                    ? `Push aktyvus (${partnerSubs.map((s) => s.deviceLabel).join(', ')})`
-                    : `${partnerName} dar neįjungė Push`}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                {pushConfigured && !thisDeviceRegistered && (
-                  <button
-                    type="button"
-                    disabled={pushBusy}
-                    onClick={() => void handleEnableDevicePush()}
-                    className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer"
-                    style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
-                  >
-                    {pushBusy ? 'Jungiama...' : 'Įjungti Push šiame įrenginyje'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setPingFormOpen(false)}
-                  className="p-1 rounded-lg cursor-pointer"
-                  style={{ color: 'var(--text-muted)' }}
-                  aria-label="Uždaryti"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-            {pushEnv.isIOS && !pushEnv.isStandalone && !thisDeviceRegistered && (
-              <p className="text-xs" style={{ color: 'var(--accent)' }}>
-                iPhone telefone tikriems Push pranešimams atidarykite programėlę per pradinio ekrano piktogramą (Safari → Dalintis → Pridėti prie pradinio ekrano).
-              </p>
-            )}
-            {pushNotice && (
-              <p className="text-xs font-medium" style={{ color: pushNotice.type === 'ok' ? 'var(--rest)' : 'var(--danger)' }}>
-                {pushNotice.text}
-              </p>
-            )}
-            <div className="flex flex-wrap gap-1.5">
-              {['Siunčiu palaikymą ❤️', 'Paskambink, kai galėsi 📞', 'Nepamiršk pirkinių 🛒', 'Grįžtu po 15 min. 🚗'].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => handleSendPartnerPing(preset)}
-                  className="px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--surface-hover)] active:scale-95"
-                  style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)', color: 'var(--text)' }}
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={pingDraft}
-                onChange={(e) => setPingDraft(e.target.value)}
-                placeholder={`Parašykite trumpą priminimą (${partnerName})...`}
-                className="input-field flex-1 text-sm"
-                autoFocus
-              />
-              <button type="submit" disabled={!pingDraft.trim()} className="btn-primary shrink-0">
-                <Send className="w-3.5 h-3.5" />
-                Siųsti
-              </button>
-            </div>
-          </form>
-        );
-      })()}
-
-      {/* Kompiuterio išdėstymo redagavimo juosta (rodoma tik paspaudus „Redaguoti išdėstymą“) */}
-      {layoutEditMode && isDesktop && (
-        <div
-          className="hidden xl:flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border text-xs animate-fade-in"
-          style={{
-            backgroundColor: 'color-mix(in srgb, var(--accent-soft) 55%, var(--surface))',
-            borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))',
-          }}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <LayoutGrid className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
-            <span>
-              <strong>Išdėstymo redagavimas</strong> (tik šiame kompiuteryje): tempkite korteles arba rinkitės dydį{' '}
-              <strong>S</strong> (kompaktiška), <strong>M</strong> (standartinė), <strong>L</strong> (plati) — kortelės pačios glaudžiai susiglaudžia be tarpų.
-            </span>
-          </div>
-          {desktopLayout.hidden.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span style={{ color: 'var(--text-muted)' }}>Paslėptos:</span>
-              {desktopLayout.hidden.map((hiddenId) => {
-                const meta = ALL_TODAY_CARDS.find((c) => c.id === hiddenId);
-                return (
-                  <button
-                    key={hiddenId}
-                    type="button"
-                    onClick={() => handleShowCard(hiddenId)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer hover:bg-[var(--surface-hover)]"
-                    style={{
-                      backgroundColor: 'var(--bg-elevated)',
-                      borderColor: 'var(--border-strong)',
-                      color: 'var(--text)',
-                    }}
-                  >
-                    <Eye className="w-3 h-3" style={{ color: 'var(--accent)' }} />
-                    {meta?.label ?? hiddenId}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+      <TodayHeaderAndPings
+        data={data}
+        role={role}
+        otherRole={otherRole}
+        viewMode={viewMode}
+        activeModeColor={activeModeColor}
+        scopeLabels={scopeLabels}
+        selectedDate={selectedDate}
+        defaultToday={defaultToday}
+        onChangeDate={onChangeDate}
+        activeReminderBanner={activeReminderBanner}
+        onSnoozeActiveReminder={handleSnoozeActiveReminder}
+        onDismissActiveReminder={() => setActiveReminderBanner(null)}
+        incomingPings={incomingPings}
+        partnerName={partnerName}
+        onMarkPingSeen={handleMarkPingSeen}
+        showPartnerBanner={showPartnerBanner}
+        partnerPct={partnerPct}
+        partnerDone={partnerDone}
+        partnerTasksCount={partnerTasks.length}
+        cheerSent={cheerSent}
+        onSendCheer={() => {
+          onUpdateData((prev) => ({
+            ...prev,
+            partnerCheersSent: { ...(prev.partnerCheersSent ?? {}), [selectedDate]: true },
+          }));
+          const partnerSubs = data.pushSubscriptions?.[otherRole] ?? [];
+          if (partnerSubs.length > 0) {
+            const myName = getRoleDisplayName(data, role);
+            void sendWebPushNotification({
+              subscriptions: partnerSubs,
+              title: `${myName} siunčia palaikymą ❤️`,
+              body: 'Puikus šiandienos progresas!',
+              url: '/',
+              tag: 'partner-cheer',
+            });
+          }
+        }}
+        onDismissPartnerBanner={() => setBannerDismissed(true)}
+        pingFormOpen={pingFormOpen}
+        pingDraft={pingDraft}
+        pingSentNotice={pingSentNotice}
+        devicePushEndpoint={devicePushEndpoint}
+        pushBusy={pushBusy}
+        pushNotice={pushNotice}
+        onTogglePingForm={() => setPingFormOpen((o) => !o)}
+        onClosePingForm={() => setPingFormOpen(false)}
+        onChangePingDraft={setPingDraft}
+        onSendPartnerPing={handleSendPartnerPing}
+        onEnableDevicePush={() => void handleEnableDevicePush()}
+        isDesktop={isDesktop}
+        layoutEditMode={layoutEditMode}
+        desktopLayout={desktopLayout}
+        onToggleLayoutEditMode={() => setLayoutEditMode((m) => !m)}
+        onResetDesktopLayout={handleResetDesktopLayout}
+        onShowCard={handleShowCard}
+      />
 
       {/* 2D „BENTO / MASONRY“ DARBALAUKIS (kompiuteryje kortelės glaudžiai prisiglaudžia be tarpų, telefone švarus 1 stulpelis) */}
       <div
