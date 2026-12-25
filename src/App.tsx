@@ -1,7 +1,17 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Mic } from 'lucide-react';
-import { NavSection, PeriodicReminderSettings, PersonRole, PushSubscriptionRecord, ViewMode, VisibilityScope } from './types';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ExternalLink, LogIn, Mic, RotateCcw, ShieldCheck, X } from 'lucide-react';
+import {
+  AppData,
+  NavSection,
+  PeriodicReminderSettings,
+  PersonRole,
+  PushSubscriptionRecord,
+  ViewMode,
+  VisibilityScope,
+} from './types';
 import { getDefault2027Today, getWeekKeyForDate, parseDateKey } from './lib/dates2027';
+import { getEffectiveTasksForDate } from './lib/recurringTasks';
 import { removePushEndpoints, upsertPushSubscription } from './lib/pushNotifications';
 import { getScopeLabels } from './lib/storage';
 import { useAppState } from './hooks/useAppState';
@@ -49,6 +59,7 @@ function SectionLoadingFallback() {
 }
 
 const VIEW_MODE_KEY = 'aiskumo-metai-2027:view-mode';
+const VOICE_UNDO_SECONDS = 12;
 
 export function App() {
   const defaultToday = getDefault2027Today();
@@ -65,6 +76,16 @@ export function App() {
     roomCode,
     setRoomCode,
     firebaseAvailable,
+    authUser,
+    authBusy,
+    authError,
+    needsStandaloneBrowser,
+    signInGoogle,
+    signOutGoogle,
+    roomSecurityMeta,
+    isRoomOwner,
+    invitePartnerEmail,
+    removeInvitedEmail,
     syncStatus,
     syncMessage,
     lastSyncedAt,
@@ -84,6 +105,14 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [voiceOpen, setVoiceOpen] = useState<boolean>(false);
+  const [authBannerDismissed, setAuthBannerDismissed] = useState<boolean>(false);
+  const [voiceUndoToast, setVoiceUndoToast] = useState<{
+    message: string;
+    remainingSec: number;
+    snapshot: AppData;
+  } | null>(null);
+  const voiceUndoTimerRef = useRef<number | null>(null);
+
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     try {
       const saved = localStorage.getItem(VIEW_MODE_KEY);
@@ -122,6 +151,44 @@ export function App() {
     return () => window.removeEventListener('keydown', onGlobalKey);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (voiceUndoTimerRef.current) window.clearInterval(voiceUndoTimerRef.current);
+    };
+  }, []);
+
+  const handleVoiceAppliedWithUndo = useCallback(
+    (snapshotBefore: AppData, appliedCount: number, summaryLabel?: string) => {
+      if (voiceUndoTimerRef.current) window.clearInterval(voiceUndoTimerRef.current);
+      const label = summaryLabel?.trim()
+        ? `Balso asistentas: ${summaryLabel.trim()}`
+        : `Balso asistentas įvykdė veiksmų: ${appliedCount}`;
+      setVoiceUndoToast({
+        message: label,
+        remainingSec: VOICE_UNDO_SECONDS,
+        snapshot: snapshotBefore,
+      });
+      voiceUndoTimerRef.current = window.setInterval(() => {
+        setVoiceUndoToast((prev) => {
+          if (!prev || prev.remainingSec <= 1) {
+            if (voiceUndoTimerRef.current) window.clearInterval(voiceUndoTimerRef.current);
+            return null;
+          }
+          return { ...prev, remainingSec: prev.remainingSec - 1 };
+        });
+      }, 1000);
+    },
+    []
+  );
+
+  const handleUndoVoiceActions = useCallback(() => {
+    if (!voiceUndoToast) return;
+    const prevSnapshot = voiceUndoToast.snapshot;
+    if (voiceUndoTimerRef.current) window.clearInterval(voiceUndoTimerRef.current);
+    setVoiceUndoToast(null);
+    updateData(() => prevSnapshot);
+  }, [voiceUndoToast, updateData]);
+
   const handleOpenDateInToday = (dateKey: string) => {
     setSelectedDate(dateKey);
     setActiveSection('siandiena');
@@ -142,7 +209,7 @@ export function App() {
     const isAllowed = (scope: VisibilityScope, owner: 'as' | 'partneris') =>
       viewMode === 'as' ? scope === 'as' && owner === role : (scope === 'as' && owner === role) || scope === 'bendras';
 
-    const todayTasks = data.days[selectedDate]?.tasks ?? [];
+    const todayTasks = getEffectiveTasksForDate(data, selectedDate);
     const siandiena = todayTasks.filter((t) => !t.done && isAllowed(t.scope, t.owner)).length;
 
     const savaite = data.weeklyItems.filter(
@@ -172,23 +239,15 @@ export function App() {
     };
   }, [data, role, viewMode, selectedDate, selectedWeekKey, selectedMonth]);
 
-  const isLegacyFirebaseHost =
-    typeof window !== 'undefined' &&
-    /(planeris-a8e96\.web\.app|planeris-a8e96\.firebaseapp\.com)$/i.test(window.location.hostname);
-  const [legacyBannerDismissed, setLegacyBannerDismissed] = useState(false);
-
-  const primaryVercelUrl = useMemo(() => {
-    const params = new URLSearchParams();
-    if (roomCode) params.set('kambarys', roomCode);
-    if (role) params.set('role', role);
-    const qs = params.toString();
-    return `https://2027-planas.vercel.app/${qs ? `?${qs}` : ''}`;
-  }, [roomCode, role]);
+  const showAuthPromptBanner =
+    firebaseAvailable && syncStatus === 'auth_required' && Boolean(roomCode) && !authBannerDismissed;
+  const standaloneHref =
+    typeof window !== 'undefined' ? window.location.href : 'https://2027-planas.vercel.app/';
 
   return (
     <ScopeLabelsProvider value={scopeLabels}>
       <PwaUpdateBanner />
-      {isLegacyFirebaseHost && !legacyBannerDismissed && (
+      {showAuthPromptBanner && (
         <div
           className="px-3 py-2 text-xs flex flex-wrap items-center justify-center gap-2 border-b"
           style={{
@@ -197,20 +256,37 @@ export function App() {
             color: 'var(--text)',
           }}
         >
-          <span>Naujas pagrindinis adresas: <strong>2027-planas.vercel.app</strong></span>
-          <a
-            href={primaryVercelUrl}
-            className="btn-primary !py-1 !px-2.5 text-xs"
-          >
-            Pereiti su savo nustatymais
-          </a>
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+            Prisijunkite su „Google“, kad sinchronizuotumėte kambarį <strong>{roomCode}</strong>
+          </span>
           <button
             type="button"
-            onClick={() => setLegacyBannerDismissed(true)}
-            className="btn-ghost !py-1 !px-2 text-xs"
+            disabled={authBusy}
+            onClick={() => void signInGoogle()}
+            className="btn-primary !py-1 !px-2.5 text-xs"
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            {authBusy ? 'Jungiama...' : 'Prisijungti su „Google“'}
+          </button>
+          {needsStandaloneBrowser && (
+            <a
+              href={standaloneHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-ghost !py-1 !px-2 text-xs"
+            >
+              <ExternalLink className="w-3 h-3" />
+              Atidaryti naršyklėje
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={() => setAuthBannerDismissed(true)}
+            className="btn-ghost !py-1 !px-1.5 text-xs"
             aria-label="Slėpti pranešimą"
           >
-            ✕
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
@@ -325,6 +401,16 @@ export function App() {
             roomCode={roomCode}
             onSaveRoomCode={setRoomCode}
             firebaseAvailable={firebaseAvailable}
+            authUser={authUser}
+            authBusy={authBusy}
+            authError={authError}
+            needsStandaloneBrowser={needsStandaloneBrowser}
+            onSignInGoogle={signInGoogle}
+            onSignOutGoogle={signOutGoogle}
+            roomSecurityMeta={roomSecurityMeta}
+            isRoomOwner={isRoomOwner}
+            onInvitePartnerEmail={invitePartnerEmail}
+            onRemoveInvitedEmail={removeInvitedEmail}
             syncStatus={syncStatus}
             syncMessage={syncMessage}
             lastSyncedAt={lastSyncedAt}
@@ -401,9 +487,67 @@ export function App() {
             viewMode={viewMode}
             selectedDate={selectedDate}
             onUpdateData={updateData}
+            onAppliedWithUndo={handleVoiceAppliedWithUndo}
           />
         </Suspense>
       )}
+
+      {/* Plaukiojanti „Atšaukti (Undo)“ juosta po balso asistento veiksmų */}
+      {voiceUndoToast &&
+        createPortal(
+          <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[115] px-4 w-full max-w-md animate-fade-in">
+            <div
+              className="rounded-2xl border overflow-hidden shadow-2xl"
+              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)' }}
+            >
+              <div className="px-4 py-2.5 flex items-center justify-between gap-2.5 text-xs">
+                <span className="flex items-center gap-2 min-w-0">
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span className="truncate">{voiceUndoToast.message}</span>
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleUndoVoiceActions}
+                    className="px-2.5 py-1 rounded-lg border font-semibold cursor-pointer hover:brightness-110"
+                    style={{
+                      backgroundColor: 'var(--accent-soft)',
+                      borderColor: 'var(--accent)',
+                      color: 'var(--accent)',
+                    }}
+                  >
+                    Atšaukti
+                  </button>
+                  <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-subtle)' }}>
+                    {voiceUndoToast.remainingSec}s
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (voiceUndoTimerRef.current) window.clearInterval(voiceUndoTimerRef.current);
+                      setVoiceUndoToast(null);
+                    }}
+                    className="p-0.5 opacity-70 hover:opacity-100 cursor-pointer"
+                    style={{ color: 'var(--text-muted)' }}
+                    aria-label="Uždaryti pranešimą"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div className="h-0.5 w-full" style={{ backgroundColor: 'var(--border)' }}>
+                <div
+                  className="h-full transition-all duration-1000 linear"
+                  style={{
+                    width: `${(voiceUndoToast.remainingSec / VOICE_UNDO_SECONDS) * 100}%`,
+                    backgroundColor: 'var(--accent)',
+                  }}
+                />
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </ScopeLabelsProvider>
   );
 }

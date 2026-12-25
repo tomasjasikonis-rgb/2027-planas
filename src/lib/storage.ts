@@ -250,6 +250,7 @@ export function loadAppData(): AppData {
             : parsed.isDemoData
               ? DEFAULT_HABITS.map((h) => ({ ...h }))
               : [],
+          recurringTasks: Array.isArray(parsed.recurringTasks) ? parsed.recurringTasks : [],
           customQuotes: Array.isArray(parsed.customQuotes)
             ? parsed.customQuotes
             : parsed.isDemoData

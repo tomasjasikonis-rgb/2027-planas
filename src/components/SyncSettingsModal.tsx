@@ -21,10 +21,17 @@ import {
   ThemeId,
   VisibilityScope,
 } from '../types';
-import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from '../lib/firebase';
+import {
+  type AuthUserInfo,
+  generateRoomCode,
+  isValidRoomCode,
+  normalizeRoomCode,
+  type RoomSecurityMeta,
+} from '../lib/firebase';
 import { getCurrentDevicePushEndpoint } from '../lib/pushNotifications';
 import { getScopeLabels } from '../lib/storage';
 import { useMobileBackClose } from '../hooks/useMobileBackClose';
+import { GoogleAuthPanel } from './sync-settings/GoogleAuthPanel';
 import { PushAndRemindersPanel } from './sync-settings/PushAndRemindersPanel';
 import { ThemePickerSection } from './sync-settings/ThemePickerSection';
 import { DataManagementSection } from './sync-settings/DataManagementSection';
@@ -44,6 +51,16 @@ interface SyncSettingsModalProps {
   roomCode: string;
   onSaveRoomCode: (code: string) => void;
   firebaseAvailable: boolean;
+  authUser: AuthUserInfo | null;
+  authBusy: boolean;
+  authError: string;
+  needsStandaloneBrowser: boolean;
+  onSignInGoogle: () => Promise<boolean>;
+  onSignOutGoogle: () => Promise<void>;
+  roomSecurityMeta: RoomSecurityMeta | null;
+  isRoomOwner: boolean;
+  onInvitePartnerEmail: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  onRemoveInvitedEmail: (email: string) => Promise<{ ok: boolean; error?: string }>;
   syncStatus: SyncStatus;
   syncMessage: string;
   lastSyncedAt: string | null;
@@ -73,6 +90,16 @@ export function SyncSettingsModal({
   roomCode,
   onSaveRoomCode,
   firebaseAvailable,
+  authUser,
+  authBusy,
+  authError,
+  needsStandaloneBrowser,
+  onSignInGoogle,
+  onSignOutGoogle,
+  roomSecurityMeta,
+  isRoomOwner,
+  onInvitePartnerEmail,
+  onRemoveInvitedEmail,
   syncStatus,
   syncMessage,
   lastSyncedAt,
@@ -311,19 +338,50 @@ export function SyncSettingsModal({
               <span
                 className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full font-medium"
                 style={{
-                  backgroundColor: syncStatus === 'synced' ? 'var(--rest-soft)' : syncStatus === 'error' ? 'var(--danger-soft)' : 'var(--surface-soft)',
-                  color: syncStatus === 'synced' ? 'var(--rest)' : syncStatus === 'error' ? 'var(--danger)' : 'var(--text-muted)',
+                  backgroundColor:
+                    syncStatus === 'synced'
+                      ? 'var(--rest-soft)'
+                      : syncStatus === 'error'
+                        ? 'var(--danger-soft)'
+                        : syncStatus === 'auth_required'
+                          ? 'var(--accent-soft)'
+                          : 'var(--surface-soft)',
+                  color:
+                    syncStatus === 'synced'
+                      ? 'var(--rest)'
+                      : syncStatus === 'error'
+                        ? 'var(--danger)'
+                        : syncStatus === 'auth_required'
+                          ? 'var(--accent)'
+                          : 'var(--text-muted)',
                 }}
               >
                 {syncStatus === 'synced' ? (
                   <><Cloud className="w-3.5 h-3.5" /> Sinchronizuota</>
                 ) : syncStatus === 'connecting' ? (
                   <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> Jungiamasi...</>
+                ) : syncStatus === 'auth_required' ? (
+                  <><CloudOff className="w-3.5 h-3.5" /> Reikia „Google“ prisijungimo</>
                 ) : (
                   <><CloudOff className="w-3.5 h-3.5" /> Vietinis režimas</>
                 )}
               </span>
             </div>
+
+            <GoogleAuthPanel
+              firebaseAvailable={firebaseAvailable}
+              authUser={authUser}
+              authBusy={authBusy}
+              authError={authError}
+              needsStandaloneBrowser={needsStandaloneBrowser}
+              onSignInGoogle={onSignInGoogle}
+              onSignOutGoogle={onSignOutGoogle}
+              roomCode={roomCode}
+              roomSecurityMeta={roomSecurityMeta}
+              isRoomOwner={isRoomOwner}
+              onInvitePartnerEmail={onInvitePartnerEmail}
+              onRemoveInvitedEmail={onRemoveInvitedEmail}
+            />
 
             <div className="flex flex-col sm:flex-row gap-2">
               <input
@@ -362,7 +420,7 @@ export function SyncSettingsModal({
                     {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     {copiedLink ? 'Nuoroda nukopijuota' : 'Pakvietimo nuoroda'}
                   </button>
-                  {firebaseAvailable && (
+                  {firebaseAvailable && authUser && (
                     <button type="button" onClick={onForceSync} className="btn-ghost !py-1 !px-2.5 !text-xs">
                       <RefreshCw className="w-3.5 h-3.5" />
                       Sinchronizuoti

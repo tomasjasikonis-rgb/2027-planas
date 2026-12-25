@@ -1,5 +1,6 @@
 import * as webpushModule from 'web-push';
 import { getVapidConfig, isValidPushEndpoint, verifyPushSecret } from './_shared.js';
+import { getFirestoreAuthHeaders, isServiceAccountConfigured } from './_firestoreAuth.js';
 
 const webpush = webpushModule.default ?? webpushModule;
 
@@ -102,6 +103,79 @@ function getLocalNowParts(timeZone = DEFAULT_TIMEZONE, now = new Date()) {
   };
 }
 
+function parseDateKeyParts(dateKey) {
+  const [y, m, d] = String(dateKey || '').split('-').map(Number);
+  return { year: y || 2027, month: m || 1, day: d || 1 };
+}
+
+function getMondayWeekdayIndex(dateKey) {
+  const { year, month, day } = parseDateKeyParts(dateKey);
+  const jsDay = new Date(Date.UTC(year, month - 1, day, 12, 0, 0)).getUTCDay();
+  return (jsDay + 6) % 7;
+}
+
+function getDaysInMonth(month1, year) {
+  return new Date(Date.UTC(year, month1, 0)).getUTCDate();
+}
+
+function matchesRecurringRuleOnDate(rule, dateKey) {
+  if (!rule || !rule.active || !rule.id || !rule.text) return false;
+  if (typeof rule.startDate === 'string' && rule.startDate && dateKey < rule.startDate) return false;
+  if (rule.skippedDates && rule.skippedDates[dateKey]) return false;
+
+  if (rule.frequency === 'daily') return true;
+  if (rule.frequency === 'weekdays') {
+    const wd = getMondayWeekdayIndex(dateKey);
+    return wd >= 0 && wd <= 4;
+  }
+  if (rule.frequency === 'weekly') {
+    const wd = getMondayWeekdayIndex(dateKey);
+    const allowed =
+      Array.isArray(rule.daysOfWeek) && rule.daysOfWeek.length > 0
+        ? rule.daysOfWeek
+        : [getMondayWeekdayIndex(rule.startDate || dateKey)];
+    return allowed.includes(wd);
+  }
+  if (rule.frequency === 'monthly') {
+    const { year, month, day } = parseDateKeyParts(dateKey);
+    const fallbackDay = parseDateKeyParts(rule.startDate || dateKey).day;
+    const desired =
+      typeof rule.dayOfMonth === 'number' && Number.isFinite(rule.dayOfMonth)
+        ? Math.max(1, Math.min(31, Math.round(rule.dayOfMonth)))
+        : fallbackDay;
+    const clamped = Math.min(desired, getDaysInMonth(month, year));
+    return day === clamped;
+  }
+  return false;
+}
+
+function collectEffectiveDayTasks(appData, dateKey) {
+  const dayTasks = Array.isArray(appData?.days?.[dateKey]?.tasks) ? appData.days[dateKey].tasks : [];
+  const rules = Array.isArray(appData?.recurringTasks) ? appData.recurringTasks : [];
+  if (rules.length === 0) return dayTasks;
+
+  const materializedIds = new Set(
+    dayTasks.map((t) => t && t.sourceRecurringId).filter((id) => typeof id === 'string' && id)
+  );
+  const virtualTasks = [];
+  for (const rule of rules) {
+    if (!rule || materializedIds.has(rule.id)) continue;
+    if (!matchesRecurringRuleOnDate(rule, dateKey)) continue;
+    virtualTasks.push({
+      id: `rec-inst:${rule.id}:${dateKey}`,
+      text: rule.text,
+      done: false,
+      scope: rule.scope === 'bendras' ? 'bendras' : 'as',
+      owner: rule.owner === 'partneris' ? 'partneris' : 'as',
+      timeSlot: rule.timeSlot || 'diena',
+      reminderTime: rule.reminderTime,
+      priority: rule.priority || 'normal',
+      sourceRecurringId: rule.id,
+    });
+  }
+  return virtualTasks.length > 0 ? [...dayTasks, ...virtualTasks] : dayTasks;
+}
+
 function parseReminderMinutes(raw) {
   if (typeof raw !== 'string') return null;
   const match = raw.trim().match(/^(\d{2}):(\d{2})$/);
@@ -119,10 +193,10 @@ function sanitizeRoomCode(raw) {
     .slice(0, 40);
 }
 
-function firestoreDocUrl(projectId, docId) {
+function firestoreDocUrl(projectId, docId, collection = 'rooms') {
   return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     projectId
-  )}/databases/(default)/documents/rooms/${encodeURIComponent(docId)}`;
+  )}/databases/(default)/documents/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}`;
 }
 
 function pruneExpiredPushSubscriptions(appData, expiredEndpoints) {
@@ -158,10 +232,10 @@ function pruneExpiredPushSubscriptions(appData, expiredEndpoints) {
   };
 }
 
-async function readRoomEnvelope(projectId, roomCode) {
-  const response = await fetch(firestoreDocUrl(projectId, roomCode), {
+async function readRoomEnvelope(projectId, roomCode, authHeaders) {
+  const response = await fetch(firestoreDocUrl(projectId, roomCode, 'rooms'), {
     method: 'GET',
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', ...authHeaders },
   });
   if (response.status === 404) return null;
   if (!response.ok) {
@@ -177,20 +251,24 @@ async function readRoomEnvelope(projectId, roomCode) {
   };
 }
 
-async function readRoomPayload(projectId, roomCode) {
-  const env = await readRoomEnvelope(projectId, roomCode);
+async function readRoomPayload(projectId, roomCode, authHeaders) {
+  const env = await readRoomEnvelope(projectId, roomCode, authHeaders);
   return env ? env.data : null;
 }
 
-async function writeRoomPayload(projectId, roomCode, nextData, envelope) {
-  const response = await fetch(firestoreDocUrl(projectId, roomCode), {
+async function writeRoomPayload(projectId, roomCode, nextData, authHeaders) {
+  // Naudojame updateMask, kad neištrintume kambario saugumo laukų (ownerUid, memberUids, invitedEmails)
+  const maskUrl = `${firestoreDocUrl(
+    projectId,
+    roomCode,
+    'rooms'
+  )}?updateMask.fieldPaths=payload&updateMask.fieldPaths=updatedAt`;
+  const response = await fetch(maskUrl, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify({
       fields: {
-        schemaVersion: { integerValue: String(envelope?.schemaVersion || '1') },
         updatedAt: { stringValue: new Date().toISOString() },
-        updatedBy: { stringValue: envelope?.updatedBy === 'partneris' ? 'partneris' : 'as' },
         payload: { stringValue: JSON.stringify(nextData) },
       },
     }),
@@ -200,10 +278,11 @@ async function writeRoomPayload(projectId, roomCode, nextData, envelope) {
   }
 }
 
-async function readSentLog(projectId, logDocId) {
-  const response = await fetch(firestoreDocUrl(projectId, logDocId), {
+async function readSentLog(projectId, logDocId, authHeaders) {
+  const collection = isServiceAccountConfigured() ? 'reminderLogs' : 'rooms';
+  const response = await fetch(firestoreDocUrl(projectId, logDocId, collection), {
     method: 'GET',
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', ...authHeaders },
   });
   if (response.status === 404) return {};
   if (!response.ok) return {};
@@ -218,7 +297,7 @@ async function readSentLog(projectId, logDocId) {
   }
 }
 
-async function writeSentLog(projectId, logDocId, sentMap) {
+async function writeSentLog(projectId, logDocId, sentMap, authHeaders) {
   const cutoff = Date.now() - SENT_RETENTION_MS;
   const pruned = {};
   for (const [key, ts] of Object.entries(sentMap)) {
@@ -226,9 +305,10 @@ async function writeSentLog(projectId, logDocId, sentMap) {
       pruned[key] = ts;
     }
   }
-  const response = await fetch(firestoreDocUrl(projectId, logDocId), {
+  const collection = isServiceAccountConfigured() ? 'reminderLogs' : 'rooms';
+  const response = await fetch(firestoreDocUrl(projectId, logDocId, collection), {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify({
       fields: {
         schemaVersion: { integerValue: '1' },
@@ -298,7 +378,8 @@ export default async function handler(req, res) {
   const logDocId = `${roomCode.slice(0, 28)}__REMINDERS`;
 
   try {
-    const appData = await readRoomPayload(projectId, roomCode);
+    const authHeaders = await getFirestoreAuthHeaders();
+    const appData = await readRoomPayload(projectId, roomCode, authHeaders);
     if (!appData || typeof appData !== 'object') {
       return res.status(200).json({
         ok: true,
@@ -311,9 +392,7 @@ export default async function handler(req, res) {
       });
     }
 
-    const dayTasks = Array.isArray(appData.days?.[nowParts.dateKey]?.tasks)
-      ? appData.days[nowParts.dateKey].tasks
-      : [];
+    const dayTasks = collectEffectiveDayTasks(appData, nowParts.dateKey);
 
     const dueTasks = dayTasks.filter((task) => {
       if (!task || task.done || !task.id || !task.text) return false;
@@ -363,7 +442,7 @@ export default async function handler(req, res) {
       });
     }
 
-    const sentMap = await readSentLog(projectId, logDocId);
+    const sentMap = await readSentLog(projectId, logDocId, authHeaders);
     webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
 
     const subsAs = subsByRole.as;
@@ -488,14 +567,14 @@ export default async function handler(req, res) {
     let prunedSubscriptions = 0;
     if (expiredEndpoints.size > 0) {
       try {
-        const latestEnvelope = await readRoomEnvelope(projectId, roomCode);
+        const latestEnvelope = await readRoomEnvelope(projectId, roomCode, authHeaders);
         if (latestEnvelope && latestEnvelope.data) {
           const { nextData, removedCount } = pruneExpiredPushSubscriptions(
             latestEnvelope.data,
             expiredEndpoints
           );
           if (removedCount > 0) {
-            await writeRoomPayload(projectId, roomCode, nextData, latestEnvelope);
+            await writeRoomPayload(projectId, roomCode, nextData, authHeaders);
             prunedSubscriptions = removedCount;
           }
         }
@@ -507,7 +586,7 @@ export default async function handler(req, res) {
     let logSaved = true;
     if (logChanged) {
       try {
-        await writeSentLog(projectId, logDocId, sentMap);
+        await writeSentLog(projectId, logDocId, sentMap, authHeaders);
       } catch {
         logSaved = false;
       }
@@ -536,10 +615,12 @@ export default async function handler(req, res) {
 
 export {
   buildTaskReminderTitle,
+  collectEffectiveDayTasks,
   findMatchedPeriodicSlot,
   formatNudgeBody,
   formatNudgeTitle,
   getPeriodicSettingsForRole,
+  matchesRecurringRuleOnDate,
   parseReminderMinutes,
   pruneExpiredPushSubscriptions,
 };

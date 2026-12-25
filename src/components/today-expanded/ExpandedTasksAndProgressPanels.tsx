@@ -1,11 +1,25 @@
 import { useEffect, useState } from 'react';
-import { Bell, Check, Moon, Plus, Sun, Sunrise, Trash2 } from 'lucide-react';
-import { DailyTask, PersonRole, TaskPriority, TimeSlotId, ViewMode, VisibilityScope } from '../../types';
+import { ArrowRight, Bell, Check, Moon, Plus, Repeat, Sun, Sunrise, Trash2 } from 'lucide-react';
+import {
+  DailyTask,
+  PersonRole,
+  RecurrenceFrequency,
+  RecurringTaskRule,
+  TaskPriority,
+  TimeSlotId,
+  ViewMode,
+  VisibilityScope,
+} from '../../types';
+import { getMondayWeekdayIndex, MAX_DATE_KEY, parseDateKey, WEEKDAYS_SHORT_LT } from '../../lib/dates2027';
 import { ScopeBadge, ScopeSelector, useScopeLabels } from '../ScopeBadge';
+import type { AddRecurringTaskPayload } from '../../sections/today/TodayTasksCard';
+import { RecurringTasksPanel } from '../../sections/today/RecurringTasksPanel';
 
 interface ExpandedTasksPanelProps {
   viewMode: ViewMode;
+  selectedDate: string;
   visibleTasks: DailyTask[];
+  visibleRecurringRules: RecurringTaskRule[];
   onToggleTask: (task: DailyTask) => void;
   onDeleteTask: (task: DailyTask) => void;
   onCyclePriority: (task: DailyTask) => void;
@@ -16,25 +30,44 @@ interface ExpandedTasksPanelProps {
     priority?: TaskPriority;
     scope: VisibilityScope;
   }) => void;
+  onAddRecurringTask: (payload: AddRecurringTaskPayload) => void;
+  onToggleRecurringActive: (ruleId: string) => void;
+  onDeleteRecurringRule: (ruleId: string) => void;
+  onMoveUndoneToTomorrow: () => void;
 }
 
 export function ExpandedTasksPanel({
   viewMode,
+  selectedDate,
   visibleTasks,
+  visibleRecurringRules,
   onToggleTask,
   onDeleteTask,
   onCyclePriority,
   onAddTask,
+  onAddRecurringTask,
+  onToggleRecurringActive,
+  onDeleteRecurringRule,
+  onMoveUndoneToTomorrow,
 }: ExpandedTasksPanelProps) {
+  const scopeLabels = useScopeLabels();
+  const defaultWeekday = getMondayWeekdayIndex(selectedDate);
+  const defaultDayOfMonth = parseDateKey(selectedDate).day;
+
   const [newTaskText, setNewTaskText] = useState('');
   const [newTaskSlot, setNewTaskSlot] = useState<TimeSlotId>('rytas');
   const [newTaskPriority, setNewTaskPriority] = useState<TaskPriority>('normal');
   const [newTaskReminder, setNewTaskReminder] = useState('');
   const [newTaskScope, setNewTaskScope] = useState<VisibilityScope>(viewMode === 'musu' ? 'bendras' : 'as');
+  const [repeat, setRepeat] = useState<'none' | RecurrenceFrequency>('none');
+  const [weekdays, setWeekdays] = useState<(0 | 1 | 2 | 3 | 4 | 5 | 6)[]>([defaultWeekday]);
+  const [monthDay, setMonthDay] = useState<number>(defaultDayOfMonth);
 
   useEffect(() => {
     setNewTaskScope(viewMode === 'musu' ? 'bendras' : 'as');
   }, [viewMode]);
+
+  const undoneCount = visibleTasks.filter((t) => !t.done).length;
 
   return (
     <div className="space-y-5">
@@ -42,16 +75,32 @@ export function ExpandedTasksPanel({
         onSubmit={(e) => {
           e.preventDefault();
           if (!newTaskText.trim()) return;
-          onAddTask({
-            text: newTaskText,
-            timeSlot: newTaskSlot,
-            priority: newTaskPriority,
-            reminderTime: newTaskReminder || undefined,
-            scope: newTaskScope,
-          });
+          if (repeat === 'none') {
+            onAddTask({
+              text: newTaskText,
+              timeSlot: newTaskSlot,
+              priority: newTaskPriority,
+              reminderTime: newTaskReminder || undefined,
+              scope: newTaskScope,
+            });
+          } else {
+            onAddRecurringTask({
+              text: newTaskText,
+              timeSlot: newTaskSlot,
+              priority: newTaskPriority,
+              reminderTime: newTaskReminder || undefined,
+              scope: newTaskScope,
+              frequency: repeat,
+              daysOfWeek: repeat === 'weekly' ? (weekdays.length > 0 ? weekdays : [defaultWeekday]) : undefined,
+              dayOfMonth: repeat === 'monthly' ? Math.max(1, Math.min(31, monthDay || defaultDayOfMonth)) : undefined,
+            });
+          }
           setNewTaskText('');
           setNewTaskReminder('');
           setNewTaskPriority('normal');
+          setRepeat('none');
+          setWeekdays([getMondayWeekdayIndex(selectedDate)]);
+          setMonthDay(parseDateKey(selectedDate).day);
         }}
         className="p-4 rounded-2xl border space-y-3"
         style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)' }}
@@ -62,7 +111,7 @@ export function ExpandedTasksPanel({
             value={newTaskText}
             onChange={(e) => setNewTaskText(e.target.value)}
             placeholder="Naujos užduoties pavadinimas..."
-            className="input-field md:col-span-5"
+            className="input-field md:col-span-4"
           />
           <select
             value={newTaskSlot}
@@ -82,7 +131,19 @@ export function ExpandedTasksPanel({
             <option value="butina">Būtina</option>
             <option value="skubu">Labai skubu</option>
           </select>
-          <label className="md:col-span-3 flex items-center gap-1.5 input-field !py-1.5 text-xs">
+          <select
+            value={repeat}
+            onChange={(e) => setRepeat(e.target.value as 'none' | RecurrenceFrequency)}
+            className="input-field md:col-span-2 text-xs"
+            title="Kartojimo taisyklė"
+          >
+            <option value="none">Vienkartinė</option>
+            <option value="daily">Kasdien</option>
+            <option value="weekdays">Darbo dienomis</option>
+            <option value="weekly">Kas savaitę</option>
+            <option value="monthly">Kas mėnesį</option>
+          </select>
+          <label className="md:col-span-2 flex items-center gap-1.5 input-field !py-1.5 text-xs">
             <Bell className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
             <input
               type="time"
@@ -93,12 +154,72 @@ export function ExpandedTasksPanel({
             />
           </label>
         </div>
-        <div className="flex items-center justify-between gap-2">
+
+        {repeat === 'weekly' && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {WEEKDAYS_SHORT_LT.map((dayLabel, idx) => {
+              const wd = idx as 0 | 1 | 2 | 3 | 4 | 5 | 6;
+              const active = weekdays.includes(wd);
+              return (
+                <button
+                  key={dayLabel}
+                  type="button"
+                  onClick={() =>
+                    setWeekdays((prev) =>
+                      prev.includes(wd)
+                        ? prev.length > 1
+                          ? prev.filter((d) => d !== wd)
+                          : prev
+                        : [...prev, wd].sort((a, b) => a - b)
+                    )
+                  }
+                  className="px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+                    borderColor: active ? 'var(--accent)' : 'var(--border)',
+                    color: active ? 'var(--accent)' : 'var(--text-muted)',
+                  }}
+                >
+                  {dayLabel}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {repeat === 'monthly' && (
+          <label className="inline-flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+            Mėnesio diena:
+            <input
+              type="number"
+              min={1}
+              max={31}
+              value={monthDay}
+              onChange={(e) => setMonthDay(Math.max(1, Math.min(31, Number(e.target.value) || 1)))}
+              className="input-field !py-1 !px-2 !w-16 text-xs text-center tabular-nums"
+            />
+            <span>d.</span>
+          </label>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <ScopeSelector value={newTaskScope} onChange={setNewTaskScope} compact />
-          <button type="submit" disabled={!newTaskText.trim()} className="btn-primary text-xs">
-            <Plus className="w-4 h-4" />
-            Pridėti užduotį
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {undoneCount > 0 && selectedDate < MAX_DATE_KEY && (
+              <button
+                type="button"
+                onClick={onMoveUndoneToTomorrow}
+                className="btn-ghost text-xs"
+              >
+                Neužbaigtas į rytojų ({undoneCount})
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button type="submit" disabled={!newTaskText.trim()} className="btn-primary text-xs">
+              <Plus className="w-4 h-4" />
+              {repeat === 'none' ? 'Pridėti užduotį' : 'Išsaugoti pasikartojančią'}
+            </button>
+          </div>
         </div>
       </form>
 
@@ -161,6 +282,15 @@ export function ExpandedTasksPanel({
                       <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
                         <div className="flex items-center gap-1.5">
                           <ScopeBadge scope={task.scope} />
+                          {task.sourceRecurringId && (
+                            <span
+                              className="inline-flex items-center gap-0.5 text-[10.5px]"
+                              style={{ color: 'var(--accent)' }}
+                              title="Pasikartojanti užduotis"
+                            >
+                              <Repeat className="w-3 h-3" />
+                            </span>
+                          )}
                           {task.reminderTime && (
                             <span className="inline-flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
                               <Bell className="w-3 h-3" />
@@ -206,6 +336,14 @@ export function ExpandedTasksPanel({
           );
         })}
       </div>
+
+      <RecurringTasksPanel
+        rules={visibleRecurringRules}
+        scopeLabels={scopeLabels}
+        onToggleActive={onToggleRecurringActive}
+        onDeleteRule={onDeleteRecurringRule}
+        defaultOpen
+      />
     </div>
   );
 }

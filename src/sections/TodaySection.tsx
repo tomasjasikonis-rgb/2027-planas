@@ -30,6 +30,12 @@ import {
   parseDateKey,
 } from '../lib/dates2027';
 import { getDayRecord } from '../lib/rhythm';
+import {
+  getEffectiveTasksForDate,
+  isVirtualRecurringTaskId,
+  moveUndoneTasksToTomorrow,
+  upsertDayTaskFromEffective,
+} from '../lib/recurringTasks';
 import { createId, getRoleDisplayName } from '../lib/storage';
 import { showLocalPhoneNotification } from '../lib/calendarExport';
 import {
@@ -52,7 +58,7 @@ import {
 } from './today/todayHelpers';
 import { useTodayBentoLayout } from './today/useTodayBentoLayout';
 import { TodayHeaderAndPings } from './today/TodayHeaderAndPings';
-import { TaskEditDraft, TodayTasksCard } from './today/TodayTasksCard';
+import { AddRecurringTaskPayload, TaskEditDraft, TodayTasksCard } from './today/TodayTasksCard';
 import { TodayProgressCard } from './today/TodayProgressCard';
 import { TodayFocusCard } from './today/TodayFocusCard';
 import { TodayHabitsCard } from './today/TodayHabitsCard';
@@ -315,7 +321,7 @@ export function TodaySection({
       const now = new Date();
       const realTodayKey = getDefault2027Today();
       const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      const todayTasks = data.days[realTodayKey]?.tasks ?? [];
+      const todayTasks = getEffectiveTasksForDate(data, realTodayKey);
       for (const t of todayTasks) {
         const isMineOrShared = t.scope === 'bendras' || (t.scope === 'as' && t.owner === role);
         if (!t.done && isMineOrShared && t.reminderTime === hhmm) {
@@ -335,7 +341,7 @@ export function TodaySection({
     checkReminders();
     const timer = window.setInterval(checkReminders, 10000);
     return () => window.clearInterval(timer);
-  }, [data.days, data.pushSubscriptions, role]);
+  }, [data, role]);
 
   const showUndoToast = (message: string, restore: () => void) => {
     if (undoIntervalRef.current) window.clearInterval(undoIntervalRef.current);
@@ -367,20 +373,37 @@ export function TodaySection({
     });
   };
 
+  // Visos šios dienos užduotys (vienkartinės + pasikartojančios šiai dienai)
+  const effectiveDayTasks = useMemo(
+    () => getEffectiveTasksForDate(data, selectedDate),
+    [data, selectedDate]
+  );
+
+  // Pasikartojančios taisyklės pagal aktyvų rodinį („Aš“ / „Mūsų“)
+  const visibleRecurringRules = useMemo(
+    () =>
+      (data.recurringTasks ?? []).filter((r) =>
+        viewMode === 'as'
+          ? r.scope === 'as' && r.owner === role
+          : (r.scope === 'as' && r.owner === role) || r.scope === 'bendras'
+      ),
+    [data.recurringTasks, role, viewMode]
+  );
+
   // Matomos užduotys: „Aš“ -> tik mano, „Mūsų“ -> mano + bendros
   const visibleTasks = useMemo(() => {
-    return dayRecord.tasks.filter((t) => {
+    return effectiveDayTasks.filter((t) => {
       if (viewMode === 'as') return t.scope === 'as' && t.owner === role;
       return (t.scope === 'as' && t.owner === role) || t.scope === 'bendras';
     });
-  }, [dayRecord.tasks, role, viewMode]);
+  }, [effectiveDayTasks, role, viewMode]);
 
   // Šiandienos progresas: „Mano“ skaičiuoja tik Mano užduotis, „Mūsų“ – tik Mūsų (bendras) užduotis
   const progressTasks = useMemo(() => {
-    return dayRecord.tasks.filter((t) =>
+    return effectiveDayTasks.filter((t) =>
       viewMode === 'as' ? t.scope === 'as' && t.owner === role : t.scope === 'bendras'
     );
-  }, [dayRecord.tasks, role, viewMode]);
+  }, [effectiveDayTasks, role, viewMode]);
   const progressDoneCount = progressTasks.filter((t) => t.done).length;
   const progressTotalCount = progressTasks.length;
   const progressPct = progressTotalCount === 0 ? 0 : Math.round((progressDoneCount / progressTotalCount) * 100);
@@ -390,8 +413,8 @@ export function TodaySection({
   const otherRole: PersonRole = role === 'as' ? 'partneris' : 'as';
   const partnerName = getRoleDisplayName(data, otherRole);
   const partnerTasks = useMemo(
-    () => dayRecord.tasks.filter((t) => t.owner === otherRole && t.scope === 'as'),
-    [dayRecord.tasks, otherRole]
+    () => effectiveDayTasks.filter((t) => t.owner === otherRole && t.scope === 'as'),
+    [effectiveDayTasks, otherRole]
   );
   const partnerDone = partnerTasks.filter((t) => t.done).length;
   const partnerPct = partnerTasks.length > 0 ? Math.round((partnerDone / partnerTasks.length) * 100) : 0;
@@ -493,7 +516,15 @@ export function TodaySection({
     const now = new Date(Date.now() + 10 * 60 * 1000);
     const nextHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const targetId = activeReminderBanner.id;
+    const realTodayKey = getDefault2027Today();
+    const matchedTask = getEffectiveTasksForDate(data, realTodayKey).find((t) => t.id === targetId);
     onUpdateData((prev) => {
+      if (matchedTask) {
+        return upsertDayTaskFromEffective(prev, realTodayKey, matchedTask, (t) => ({
+          ...t,
+          reminderTime: nextHHMM,
+        }));
+      }
       const rec = getDayRecord(prev, selectedDate);
       return {
         ...prev,
@@ -511,8 +542,8 @@ export function TodaySection({
 
   // Savaitės plano darbai šiai dienai, kurie dar neįtraukti į „Dienos planą“
   const unlinkedWeekItems = useMemo(() => {
-    const linkedIds = new Set(dayRecord.tasks.map((t) => t.sourceWeeklyId).filter(Boolean));
-    const existingTexts = new Set(dayRecord.tasks.map((t) => t.text.trim().toLowerCase()));
+    const linkedIds = new Set(effectiveDayTasks.map((t) => t.sourceWeeklyId).filter(Boolean));
+    const existingTexts = new Set(effectiveDayTasks.map((t) => t.text.trim().toLowerCase()));
     return data.weeklyItems.filter((item) => {
       if (item.weekKey !== selectedWeekKey || item.dayIndex !== selectedDayIndex) return false;
       const visible =
@@ -522,7 +553,7 @@ export function TodaySection({
       if (!visible) return false;
       return !linkedIds.has(item.id) && !existingTexts.has(item.title.trim().toLowerCase());
     });
-  }, [data.weeklyItems, dayRecord.tasks, selectedWeekKey, selectedDayIndex, viewMode, role]);
+  }, [data.weeklyItems, effectiveDayTasks, selectedWeekKey, selectedDayIndex, viewMode, role]);
 
   const inferSlotFromTime = (timeHint?: string): TimeSlotId => {
     const match = (timeHint ?? '').match(/(\d{1,2})/);
@@ -558,21 +589,14 @@ export function TodaySection({
   };
 
   const handleMoveTaskToSlot = (taskId: string, targetSlot: TimeSlotId) => {
-    onUpdateData((prev) => {
-      const rec = getDayRecord(prev, selectedDate);
-      const target = rec.tasks.find((t) => t.id === taskId);
-      if (!target || (target.timeSlot ?? 'diena') === targetSlot) return prev;
-      return {
-        ...prev,
-        days: {
-          ...prev.days,
-          [selectedDate]: {
-            ...rec,
-            tasks: rec.tasks.map((t) => (t.id === taskId ? { ...t, timeSlot: targetSlot } : t)),
-          },
-        },
-      };
-    });
+    const target = effectiveDayTasks.find((t) => t.id === taskId);
+    if (!target || (target.timeSlot ?? 'diena') === targetSlot) return;
+    onUpdateData((prev) =>
+      upsertDayTaskFromEffective(prev, selectedDate, target, (t) => ({
+        ...t,
+        timeSlot: targetSlot,
+      }))
+    );
   };
 
   // Užduočių veiksmai
@@ -613,22 +637,63 @@ export function TodaySection({
     }
   };
 
+  const handleAddRecurringTask = (payload: AddRecurringTaskPayload) => {
+    const trimmed = payload.text.trim();
+    if (!trimmed) return;
+    onUpdateData((prev) => ({
+      ...prev,
+      recurringTasks: [
+        ...(prev.recurringTasks ?? []),
+        {
+          id: createId('rec'),
+          text: trimmed,
+          frequency: payload.frequency,
+          daysOfWeek: payload.daysOfWeek,
+          dayOfMonth: payload.dayOfMonth,
+          startDate: selectedDate,
+          timeSlot: payload.timeSlot,
+          reminderTime: payload.reminderTime?.trim() || undefined,
+          priority: payload.priority ?? 'normal',
+          scope: payload.scope,
+          owner: role,
+          active: true,
+        },
+      ],
+    }));
+    if (payload.scope === 'bendras' && viewMode === 'as') {
+      onChangeViewMode('musu');
+    }
+  };
+
+  const handleToggleRecurringActive = (ruleId: string) => {
+    onUpdateData((prev) => ({
+      ...prev,
+      recurringTasks: (prev.recurringTasks ?? []).map((r) =>
+        r.id === ruleId ? { ...r, active: !r.active } : r
+      ),
+    }));
+  };
+
+  const handleDeleteRecurringRule = (ruleId: string) => {
+    const prevRules = data.recurringTasks ?? [];
+    const target = prevRules.find((r) => r.id === ruleId);
+    onUpdateData((prev) => ({
+      ...prev,
+      recurringTasks: (prev.recurringTasks ?? []).filter((r) => r.id !== ruleId),
+    }));
+    if (target) {
+      showUndoToast(`Pašalinta pasikartojanti · „${target.text}“`, () => {
+        onUpdateData((prev) => ({ ...prev, recurringTasks: prevRules }));
+      });
+    }
+  };
+
   const handleToggleTask = (task: DailyTask) => {
     const prevTasks = dayRecord.tasks;
     const nextDone = !task.done;
-    onUpdateData((prev) => {
-      const rec = getDayRecord(prev, selectedDate);
-      return {
-        ...prev,
-        days: {
-          ...prev.days,
-          [selectedDate]: {
-            ...rec,
-            tasks: rec.tasks.map((t) => (t.id === task.id ? { ...t, done: nextDone } : t)),
-          },
-        },
-      };
-    });
+    onUpdateData((prev) =>
+      upsertDayTaskFromEffective(prev, selectedDate, task, (t) => ({ ...t, done: nextDone }))
+    );
     showUndoToast(
       nextDone ? `Atlikta · „${task.text}“` : `Grąžinta · „${task.text}“`,
       () => {
@@ -642,42 +707,53 @@ export function TodaySection({
 
   const handleCyclePriority = (task: DailyTask) => {
     const nextP = getNextPriority(task.priority);
-    onUpdateData((prev) => {
-      const rec = getDayRecord(prev, selectedDate);
-      return {
-        ...prev,
-        days: {
-          ...prev.days,
-          [selectedDate]: {
-            ...rec,
-            tasks: rec.tasks.map((t) => (t.id === task.id ? { ...t, priority: nextP } : t)),
-          },
-        },
-      };
-    });
+    onUpdateData((prev) =>
+      upsertDayTaskFromEffective(prev, selectedDate, task, (t) => ({ ...t, priority: nextP }))
+    );
   };
 
   const handleDeleteTask = (task: DailyTask) => {
     const prevTasks = dayRecord.tasks;
+    const prevRecurring = data.recurringTasks;
+    const ruleId = task.sourceRecurringId;
+
     onUpdateData((prev) => {
       const rec = getDayRecord(prev, selectedDate);
+      const nextDays = isVirtualRecurringTaskId(task.id)
+        ? prev.days
+        : {
+            ...prev.days,
+            [selectedDate]: {
+              ...rec,
+              tasks: rec.tasks.filter((t) => t.id !== task.id),
+            },
+          };
+      const nextRecurring = ruleId
+        ? (prev.recurringTasks ?? []).map((r) =>
+            r.id === ruleId
+              ? { ...r, skippedDates: { ...(r.skippedDates ?? {}), [selectedDate]: true } }
+              : r
+          )
+        : prev.recurringTasks;
       return {
         ...prev,
-        days: {
-          ...prev.days,
-          [selectedDate]: {
-            ...rec,
-            tasks: rec.tasks.filter((t) => t.id !== task.id),
-          },
-        },
+        days: nextDays,
+        recurringTasks: nextRecurring,
       };
     });
-    showUndoToast(`Pašalinta · „${task.text}“`, () => {
-      onUpdateData((prev) => {
-        const rec = getDayRecord(prev, selectedDate);
-        return { ...prev, days: { ...prev.days, [selectedDate]: { ...rec, tasks: prevTasks } } };
-      });
-    });
+    showUndoToast(
+      ruleId ? `Praleista šiai dienai · „${task.text}“` : `Pašalinta · „${task.text}“`,
+      () => {
+        onUpdateData((prev) => {
+          const rec = getDayRecord(prev, selectedDate);
+          return {
+            ...prev,
+            days: { ...prev.days, [selectedDate]: { ...rec, tasks: prevTasks } },
+            recurringTasks: prevRecurring,
+          };
+        });
+      }
+    );
   };
 
   const startEditTask = (task: DailyTask) => {
@@ -694,30 +770,22 @@ export function TodaySection({
   const saveEditTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingTaskId || !editDraft || !editDraft.text.trim()) return;
-    onUpdateData((prev) => {
-      const rec = getDayRecord(prev, selectedDate);
-      return {
-        ...prev,
-        days: {
-          ...prev.days,
-          [selectedDate]: {
-            ...rec,
-            tasks: rec.tasks.map((t) =>
-              t.id === editingTaskId
-                ? {
-                    ...t,
-                    text: editDraft.text.trim(),
-                    reminderTime: editDraft.reminderTime.trim() || undefined,
-                    priority: editDraft.priority,
-                    timeSlot: editDraft.timeSlot,
-                    scope: editDraft.scope,
-                  }
-                : t
-            ),
-          },
-        },
-      };
-    });
+    const targetTask = effectiveDayTasks.find((t) => t.id === editingTaskId);
+    if (!targetTask) {
+      setEditingTaskId(null);
+      setEditDraft(null);
+      return;
+    }
+    onUpdateData((prev) =>
+      upsertDayTaskFromEffective(prev, selectedDate, targetTask, (t) => ({
+        ...t,
+        text: editDraft.text.trim(),
+        reminderTime: editDraft.reminderTime.trim() || undefined,
+        priority: editDraft.priority,
+        timeSlot: editDraft.timeSlot,
+        scope: editDraft.scope,
+      }))
+    );
     if (editDraft.scope === 'bendras' && viewMode === 'as') onChangeViewMode('musu');
     setEditingTaskId(null);
     setEditDraft(null);
@@ -727,22 +795,11 @@ export function TodaySection({
     const undone = visibleTasks.filter((t) => !t.done);
     if (undone.length === 0 || selectedDate >= MAX_DATE_KEY) return;
     const tomorrowKey = addDays(selectedDate, 1);
-    const undoneIds = new Set(undone.map((u) => u.id));
     const prevTodayTasks = dayRecord.tasks;
     const prevTomorrowTasks = getDayRecord(data, tomorrowKey).tasks;
+    const prevRecurring = data.recurringTasks;
 
-    onUpdateData((prev) => {
-      const recToday = getDayRecord(prev, selectedDate);
-      const recTomorrow = getDayRecord(prev, tomorrowKey);
-      return {
-        ...prev,
-        days: {
-          ...prev.days,
-          [selectedDate]: { ...recToday, tasks: recToday.tasks.filter((t) => !undoneIds.has(t.id)) },
-          [tomorrowKey]: { ...recTomorrow, tasks: [...recTomorrow.tasks, ...undone] },
-        },
-      };
-    });
+    onUpdateData((prev) => moveUndoneTasksToTomorrow(prev, selectedDate, undone).nextData);
 
     showUndoToast(`Perkelta į rytojų (${undone.length} užd.)`, () => {
       onUpdateData((prev) => {
@@ -750,6 +807,7 @@ export function TodaySection({
         const recTomorrow = getDayRecord(prev, tomorrowKey);
         return {
           ...prev,
+          recurringTasks: prevRecurring,
           days: {
             ...prev.days,
             [selectedDate]: { ...recToday, tasks: prevTodayTasks },
@@ -1045,8 +1103,16 @@ export function TodaySection({
           cardSize={getEffectiveCardSize('timeFrames')}
           layoutEditMode={layoutEditMode}
           viewMode={viewMode}
+          selectedDate={selectedDate}
           scopeLabels={scopeLabels}
           visibleTasks={visibleTasks}
+          undoneTasksCount={undoneTasksCount}
+          canMoveUndoneToTomorrow={selectedDate < MAX_DATE_KEY}
+          onMoveUndoneToTomorrow={handleMoveUndoneToTomorrow}
+          visibleRecurringRules={visibleRecurringRules}
+          onAddRecurringTask={handleAddRecurringTask}
+          onToggleRecurringActive={handleToggleRecurringActive}
+          onDeleteRecurringRule={handleDeleteRecurringRule}
           unlinkedWeekItems={unlinkedWeekItems}
           dragTaskId={dragTaskId}
           dragOverSlot={dragOverSlot}
@@ -1243,7 +1309,8 @@ export function TodaySection({
             selectedMonth={selectedMonth}
             log={log}
             visibleTasks={visibleTasks}
-            allTodayTasks={dayRecord.tasks}
+            allTodayTasks={effectiveDayTasks}
+            visibleRecurringRules={visibleRecurringRules}
             autoQuotes={AUTO_QUOTES}
             onUpdateData={onUpdateData}
             onUpdatePersonLog={updatePersonLog}
@@ -1251,6 +1318,9 @@ export function TodaySection({
             onDeleteTask={handleDeleteTask}
             onCyclePriority={handleCyclePriority}
             onAddTask={addTask}
+            onAddRecurringTask={handleAddRecurringTask}
+            onToggleRecurringActive={handleToggleRecurringActive}
+            onDeleteRecurringRule={handleDeleteRecurringRule}
             onMoveUndoneToTomorrow={handleMoveUndoneToTomorrow}
             onCompressImage={compressVisionImage}
           />

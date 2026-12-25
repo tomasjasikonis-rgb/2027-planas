@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildTaskReminderTitle,
+  collectEffectiveDayTasks,
   findMatchedPeriodicSlot,
   formatNudgeBody,
   formatNudgeTitle,
   getPeriodicSettingsForRole,
+  matchesRecurringRuleOnDate,
   parseReminderMinutes,
   pruneExpiredPushSubscriptions,
 } from '../api/check-reminders.js';
@@ -97,4 +99,58 @@ test('pruneExpiredPushSubscriptions removes 404/410 endpoints while preserving a
   assert.deepEqual(nextData.pushSubscriptions.partneris, []);
   // Original object stays untouched
   assert.equal(data.pushSubscriptions.as.length, 2);
+});
+
+test('check-reminders evaluates recurring tasks (weekly, monthly clamp, skipped & materialized)', () => {
+  const weeklyRule = {
+    id: 'rec-trash',
+    text: 'Išnešti šiukšles',
+    frequency: 'weekly',
+    daysOfWeek: [0, 3], // Monday, Thursday
+    startDate: '2027-01-01',
+    timeSlot: 'vakaras',
+    reminderTime: '20:00',
+    priority: 'butina',
+    scope: 'bendras',
+    owner: 'as',
+    active: true,
+  };
+  const monthlyRule = {
+    id: 'rec-bills',
+    text: 'Sumokėti mokesčius',
+    frequency: 'monthly',
+    dayOfMonth: 31,
+    startDate: '2027-01-01',
+    timeSlot: 'rytas',
+    reminderTime: '10:00',
+    priority: 'skubu',
+    scope: 'bendras',
+    owner: 'as',
+    active: true,
+  };
+
+  assert.equal(matchesRecurringRuleOnDate(weeklyRule, '2027-01-04'), true); // Monday
+  assert.equal(matchesRecurringRuleOnDate(weeklyRule, '2027-01-05'), false); // Tuesday
+  assert.equal(matchesRecurringRuleOnDate(monthlyRule, '2027-02-28'), true); // Feb clamp 31 -> 28
+  assert.equal(matchesRecurringRuleOnDate(monthlyRule, '2027-02-27'), false);
+
+  const tasks = collectEffectiveDayTasks(
+    {
+      days: {
+        '2027-01-04': {
+          tasks: [
+            { id: 't1', text: 'Išnešti šiukšles', done: true, sourceRecurringId: 'rec-trash', reminderTime: '20:00' },
+          ],
+        },
+      },
+      recurringTasks: [weeklyRule, { ...monthlyRule, dayOfMonth: 4 }],
+    },
+    '2027-01-04'
+  );
+
+  // Materialized weekly rule should not be duplicated; monthly rule should be included virtually
+  assert.equal(tasks.length, 2);
+  assert.equal(tasks[0].done, true);
+  assert.equal(tasks[1].sourceRecurringId, 'rec-bills');
+  assert.equal(tasks[1].reminderTime, '10:00');
 });

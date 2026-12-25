@@ -8,12 +8,6 @@ const ALLOWED_PUSH_HOSTS = [
 
 export function isAllowedOrigin(origin) {
   if (!origin) return false;
-  if (
-    origin === 'https://planeris-a8e96.web.app' ||
-    origin === 'https://planeris-a8e96.firebaseapp.com'
-  ) {
-    return true;
-  }
   if (/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) return true;
   if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
   return false;

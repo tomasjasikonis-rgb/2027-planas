@@ -2,6 +2,7 @@ import {
   AppData,
   LifeAreaId,
   PersonRole,
+  RecurrenceFrequency,
   SharedListCategory,
   SleepQuality,
   TaskPriority,
@@ -10,7 +11,8 @@ import {
   VisibilityScope,
   YearSpanKind,
 } from '../types';
-import { getDefault2027Today, getMondayWeekdayIndex, getWeekKeyForDate } from './dates2027';
+import { getDefault2027Today, getMondayWeekdayIndex, getWeekKeyForDate, parseDateKey } from './dates2027';
+import { formatRecurrenceLabel } from './recurringTasks';
 import { getDayRecord } from './rhythm';
 import { createId } from './storage';
 
@@ -19,6 +21,18 @@ export type VoiceAction =
       type: 'add_task';
       text: string;
       date?: string;
+      timeSlot?: TimeSlotId;
+      reminderTime?: string;
+      priority?: TaskPriority;
+      scope?: VisibilityScope;
+    }
+  | {
+      type: 'add_recurring_task';
+      text: string;
+      frequency?: RecurrenceFrequency;
+      daysOfWeek?: number[];
+      dayOfMonth?: number;
+      startDate?: string;
       timeSlot?: TimeSlotId;
       reminderTime?: string;
       priority?: TaskPriority;
@@ -294,6 +308,28 @@ export function describeVoiceAction(action: VoiceAction, selectedDate: string): 
       if (action.scope === 'bendras') parts.push('Mūsų');
       return { badge: 'Užduotis', title: action.text, meta: parts.join(' · ') };
     }
+    case 'add_recurring_task': {
+      const startDate = normalizeDateKey(action.startDate, selectedDate);
+      const time = normalizeTime(action.reminderTime);
+      const frequency: RecurrenceFrequency =
+        action.frequency === 'daily' ||
+        action.frequency === 'weekdays' ||
+        action.frequency === 'weekly' ||
+        action.frequency === 'monthly'
+          ? action.frequency
+          : 'weekly';
+      const daysOfWeek = Array.isArray(action.daysOfWeek)
+        ? (action.daysOfWeek.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) as (0 | 1 | 2 | 3 | 4 | 5 | 6)[])
+        : undefined;
+      const dayOfMonth =
+        typeof action.dayOfMonth === 'number' && Number.isFinite(action.dayOfMonth)
+          ? Math.max(1, Math.min(31, Math.round(action.dayOfMonth)))
+          : undefined;
+      const parts = [formatRecurrenceLabel({ frequency, daysOfWeek, dayOfMonth, startDate })];
+      if (time) parts.push(`priminimas ${time}`);
+      if (action.scope === 'bendras') parts.push('Mūsų');
+      return { badge: 'Pasikartojanti', title: action.text, meta: parts.join(' · ') };
+    }
     case 'complete_task':
       return {
         badge: 'Atlikta',
@@ -400,6 +436,7 @@ export function applyVoiceActions(
     weeklyItems: [...prev.weeklyItems],
     yearEvents: [...(prev.yearEvents ?? [])],
     habits: [...(prev.habits ?? [])],
+    recurringTasks: [...(prev.recurringTasks ?? [])],
     customQuotes: [...(prev.customQuotes ?? [])],
     journal: [...prev.journal],
     partnerPings: [...(prev.partnerPings ?? [])],
@@ -444,6 +481,61 @@ export function applyVoiceActions(
             },
           ],
         };
+        appliedCount++;
+        break;
+      }
+
+      case 'add_recurring_task': {
+        const text = action.text?.trim();
+        if (!text) break;
+        const startDate = normalizeDateKey(action.startDate, fallbackDate);
+        const reminderTime = normalizeTime(action.reminderTime);
+        const timeSlot = inferTimeSlot(action.timeSlot, reminderTime);
+        const priority: TaskPriority =
+          action.priority === 'skubu' || action.priority === 'butina' ? action.priority : 'normal';
+        const scope = normalizeScope(action.scope, defaultScope);
+        const frequency: RecurrenceFrequency =
+          action.frequency === 'daily' ||
+          action.frequency === 'weekdays' ||
+          action.frequency === 'weekly' ||
+          action.frequency === 'monthly'
+            ? action.frequency
+            : 'weekly';
+        const validDays = Array.isArray(action.daysOfWeek)
+          ? Array.from(
+              new Set(action.daysOfWeek.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))
+            ).sort((a, b) => a - b) as (0 | 1 | 2 | 3 | 4 | 5 | 6)[]
+          : [];
+        const daysOfWeek =
+          frequency === 'weekly'
+            ? validDays.length > 0
+              ? validDays
+              : [getMondayWeekdayIndex(startDate)]
+            : undefined;
+        const dayOfMonth =
+          frequency === 'monthly'
+            ? typeof action.dayOfMonth === 'number' && Number.isFinite(action.dayOfMonth)
+              ? Math.max(1, Math.min(31, Math.round(action.dayOfMonth)))
+              : parseDateKey(startDate).day
+            : undefined;
+
+        next.recurringTasks = [
+          ...(next.recurringTasks ?? []),
+          {
+            id: createId('rec'),
+            text,
+            frequency,
+            daysOfWeek,
+            dayOfMonth,
+            startDate,
+            timeSlot,
+            reminderTime,
+            priority,
+            scope,
+            owner: ctx.role,
+            active: true,
+          },
+        ];
         appliedCount++;
         break;
       }

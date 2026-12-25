@@ -138,3 +138,64 @@ test('applyVoiceActions strips ⏰ from send_partner_ping to protect MacroDroid 
   assert.equal(res.partnerMessagesToPush[0].includes('⏰'), false);
   assert.equal(res.nextData.partnerPings[0].message.includes('⏰'), false);
 });
+
+test('applyVoiceActions creates recurring tasks and recurringTasks helpers handle rollover without duplicates', async () => {
+  const { applyVoiceActions, describeVoiceAction } = await loadVoiceAssistantModule();
+  const recBundle = await build({
+    entryPoints: ['src/lib/recurringTasks.ts'],
+    bundle: true,
+    format: 'esm',
+    platform: 'neutral',
+    write: false,
+  });
+  const recMod = await import(
+    `data:text/javascript;base64,${Buffer.from(recBundle.outputFiles[0].text).toString('base64')}`
+  );
+
+  const base = createMinimalAppData();
+  const voiceRes = applyVoiceActions(
+    base,
+    [
+      {
+        type: 'add_recurring_task',
+        text: 'Sumokėti mokesčius',
+        frequency: 'monthly',
+        dayOfMonth: 15,
+        startDate: '2027-01-01',
+        reminderTime: '10:00',
+        priority: 'butina',
+        scope: 'bendras',
+      },
+      {
+        type: 'add_task',
+        text: 'Paskambinti bankui',
+        date: '2027-01-15',
+        timeSlot: 'diena',
+        scope: 'as',
+      },
+    ],
+    { role: 'as', viewMode: 'as', selectedDate: '2027-01-15' }
+  );
+
+  assert.equal(voiceRes.nextData.recurringTasks.length, 1);
+  const desc = describeVoiceAction(
+    { type: 'add_recurring_task', text: 'Sumokėti mokesčius', frequency: 'monthly', dayOfMonth: 15, reminderTime: '10:00' },
+    '2027-01-15'
+  );
+  assert.equal(desc.badge, 'Pasikartojanti');
+  assert.ok(desc.meta.includes('15 d.'));
+
+  const jan15Tasks = recMod.getEffectiveTasksForDate(voiceRes.nextData, '2027-01-15');
+  assert.equal(jan15Tasks.length, 2);
+
+  // Move both unfinished tasks from Jan 15 to Jan 16
+  const moved = recMod.moveUndoneTasksToTomorrow(voiceRes.nextData, '2027-01-15', jan15Tasks);
+  assert.equal(moved.movedCount, 2);
+  assert.equal(recMod.getEffectiveTasksForDate(moved.nextData, '2027-01-15').length, 0);
+  const jan16Tasks = recMod.getEffectiveTasksForDate(moved.nextData, '2027-01-16');
+  assert.equal(jan16Tasks.length, 2);
+
+  // Moving same tasks again should not create duplicates on Jan 16
+  const movedAgain = recMod.moveUndoneTasksToTomorrow(moved.nextData, '2027-01-15', jan15Tasks);
+  assert.equal(recMod.getEffectiveTasksForDate(movedAgain.nextData, '2027-01-16').length, 2);
+});

@@ -47,7 +47,6 @@ export default async function handler(req, res) {
   const rawUrl = String(body.url || '/').trim();
   const safeUrl =
     rawUrl.startsWith('/') ||
-    rawUrl.startsWith('https://planeris-a8e96.web.app') ||
     /^https:\/\/[a-z0-9-]+\.vercel\.app(\/|$)/i.test(rawUrl)
       ? rawUrl
       : '/';

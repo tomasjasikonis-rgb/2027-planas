@@ -36,6 +36,24 @@ export interface DailyFocus {
   owner: PersonRole;
 }
 
+export type RecurrenceFrequency = 'daily' | 'weekdays' | 'weekly' | 'monthly';
+
+export interface RecurringTaskRule {
+  id: string;
+  text: string;
+  frequency: RecurrenceFrequency;
+  daysOfWeek?: (0 | 1 | 2 | 3 | 4 | 5 | 6)[];
+  dayOfMonth?: number;
+  startDate: string;
+  timeSlot: TimeSlotId;
+  reminderTime?: string;
+  priority?: TaskPriority;
+  scope: VisibilityScope;
+  owner: PersonRole;
+  active: boolean;
+  skippedDates?: Record<string, boolean>;
+}
+
 export interface DailyTask {
   id: string;
   text: string;
@@ -47,6 +65,7 @@ export interface DailyTask {
   reminderTime?: string;
   priority?: TaskPriority;
   sourceWeeklyId?: string;
+  sourceRecurringId?: string;
 }
 
 export interface DailyHabit {
@@ -289,6 +308,7 @@ export interface AppData {
   journal: JournalEntry[];
   lists: SharedListItem[];
   habits?: DailyHabit[];
+  recurringTasks?: RecurringTaskRule[];
   customQuotes?: DailyQuote[];
   partnerCheersSent?: Record<string, boolean>;
   partnerPings?: PartnerPing[];
@@ -296,7 +316,7 @@ export interface AppData {
   periodicReminderByPerson?: Partial<Record<PersonRole, PeriodicReminderSettings>>;
 }
 
-export type SyncStatus = 'local' | 'connecting' | 'synced' | 'offline' | 'error';
+export type SyncStatus = 'local' | 'auth_required' | 'connecting' | 'synced' | 'offline' | 'error';
 
 export interface SyncConfig {
   roomCode: string;

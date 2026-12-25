@@ -1,37 +1,40 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model & Trust Boundary
+// Assumed Data Model & Security Architecture
 // ===============================================================
 //
 // Collection: rooms
 // Document ID: {roomCode}
 //   - Pattern: 6-40 chars, uppercase ASCII letters, digits, '_' or '-' (^[A-Z0-9_-]+$)
-//   - Used for both shared planner room docs (e.g. "SPRENDIMAI") and
-//     reminder deduplication log docs (e.g. "SPRENDIMAI__REMINDERS").
-// Fields (EXACTLY 4 required fields; no extraneous fields allowed):
-//   - schemaVersion: int (required, pinned to 1)
+//   - Accessed by authenticated browser clients (src/lib/firebase.ts) via Firebase Auth
+//     (Google Sign-In) and by api/check-reminders.js via GCP Service Account
+//     (which bypasses client Security Rules).
+//
+// v2 Room Document Schema (EXACTLY 7 required fields; no extraneous fields allowed):
+//   - schemaVersion: int (required, pinned to 2)
+//   - ownerUid: string (required, immutable after create/upgrade, 1-128 chars)
+//   - memberUids: list<string> (required, 1-2 unique non-empty UIDs of 1-128 chars;
+//       memberUids[0] == ownerUid; if size 2, memberUids[1] != memberUids[0])
+//   - invitedEmails: list<string> (required, 0-2 unique lowercase email strings of 3-120 chars;
+//       managed strictly by the room owner)
 //   - updatedAt: string (required, UTC ISO-8601 from Date.toISOString(),
 //       20-30 chars, format YYYY-MM-DDTHH:MM:SS(.ffffff)?Z; format-only check,
-//       and not required to be monotonic across concurrent phone edits due to clock skew)
+//       not monotonic across concurrent edits due to small device clock skew)
 //   - updatedBy: string (required, enum: 'as' | 'partneris')
 //   - payload: string (required, serialized JSON object "{...}",
-//       min 2 chars, max 900,000 UTF-8 bytes)
+//       min 2 chars, max 900,000 chars and max 900,000 UTF-8 bytes)
 //
-// SECURITY NOTICE — Room-Code Trust Boundary & Future Upgrade Path:
-//   - This app currently uses unauthenticated shared room codes as bearer
-//     capabilities so active browser clients (src/lib/firebase.ts) and
-//     unauthenticated serverless REST calls (api/check-reminders.js) remain
-//     compatible without breaking active users.
-//   - Anyone who knows or guesses a valid roomCode can get/create/update that
-//     document (list and delete are strictly denied).
-//   - Future upgrade path:
-//       1. Enable Firebase Auth (e.g., Google Sign-In) on the client and store
-//          explicit member UIDs on each room document (or room membership subcollection).
-//       2. Switch api/check-reminders.js from unauthenticated Firestore REST
-//          requests to Firebase Admin SDK / GCP service-account auth.
-//       3. Require request.auth != null and verify room membership (isRoomMember)
-//          plus immutable ownership/metadata fields in both read and write rules.
+// Legacy v1 Room Document (read-only migration path):
+//   - Existing pre-Auth room doc lacking ownerUid with schemaVersion == 1.
+//   - Accessible ONLY to the verified bootstrap owner (tomas.jasikonis@gmail.com,
+//     email_verified == true) for a single one-time v1 -> v2 upgrade preserving payload.
+//
+// Collection: reminderLogs
+// Document ID: {logId}
+//   - Server-only reminder deduplication logs written/read exclusively by
+//     api/check-reminders.js using a GCP Service Account.
+//   - All client reads and writes are unconditionally denied.
 //
 // ===============================================================
 
@@ -39,7 +42,71 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ===============================================================
-    // Helper Functions
+    // Authentication & Identity Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null
+        && request.auth.uid is string
+        && request.auth.uid.size() >= 1
+        && request.auth.uid.size() <= 128;
+    }
+
+    function hasVerifiedEmail() {
+      return isAuthenticated()
+        && request.auth.token is map
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3
+        && request.auth.token.email.size() <= 120
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified is bool
+        && request.auth.token.email_verified == true;
+    }
+
+    // Verified bootstrap owner allowed to perform the one-time legacy v1 -> v2 upgrade.
+    function isBootstrapOwner() {
+      return hasVerifiedEmail()
+        && request.auth.token.email.lower() == 'tomas.jasikonis@gmail.com';
+    }
+
+    // ===============================================================
+    // Document State & Membership Helper Functions
+    // ===============================================================
+
+    function isLegacyRoom(data) {
+      return data is map
+        && !('ownerUid' in data)
+        && 'schemaVersion' in data
+        && data.schemaVersion is int
+        && data.schemaVersion == 1;
+    }
+
+    function isV2OwnedRoom(data) {
+      return data is map
+        && 'ownerUid' in data
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1;
+    }
+
+    function isRoomMember(data) {
+      return isAuthenticated()
+        && data is map
+        && 'memberUids' in data
+        && data.memberUids is list
+        && request.auth.uid in data.memberUids;
+    }
+
+    function isInvitedUser(data) {
+      return hasVerifiedEmail()
+        && data is map
+        && 'invitedEmails' in data
+        && data.invitedEmails is list
+        && request.auth.token.email.lower() in data.invitedEmails;
+    }
+
+    // ===============================================================
+    // Schema & Field Validation Helper Functions
     // ===============================================================
 
     function isValidRoomCode(code) {
@@ -57,13 +124,46 @@ service cloud.firestore {
       return data.keys().hasAll(fields);
     }
 
+    function isValidUid(uid) {
+      return uid is string
+        && uid.size() >= 1
+        && uid.size() <= 128;
+    }
+
+    function isValidMemberUids(uids, ownerUid) {
+      return uids is list
+        && uids.size() >= 1
+        && uids.size() <= 2
+        && isValidUid(uids[0])
+        && uids[0] == ownerUid
+        && (
+          uids.size() == 1
+          || (isValidUid(uids[1]) && uids[1] != uids[0])
+        );
+    }
+
+    function isValidEmailString(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 120
+        && email == email.lower()
+        && email.matches('^[^\\s@]+@[^\\s@]+[.][^\\s@]+$');
+    }
+
+    function isValidInvitedEmails(emails) {
+      return emails is list
+        && emails.size() <= 2
+        && (emails.size() < 1 || isValidEmailString(emails[0]))
+        && (emails.size() < 2 || (isValidEmailString(emails[1]) && emails[0] != emails[1]));
+    }
+
     // Validates UTC ISO-8601 timestamp format (format-only; does not enforce
     // monotonic ordering across updates to tolerate small clock skew between devices).
     function isValidUtcIsoTimestamp(value) {
       return value is string
         && value.size() >= 20
         && value.size() <= 30
-        && value.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$');
+        && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?Z$');
     }
 
     function isValidRole(role) {
@@ -84,14 +184,103 @@ service cloud.firestore {
     // Domain Validators (enforced on BOTH create and update)
     // ===============================================================
 
-    function isValidRoomDocument(data) {
-      return hasOnlyAllowedFields(data, ['payload', 'updatedAt', 'updatedBy', 'schemaVersion'])
-        && hasRequiredFields(data, ['payload', 'updatedAt', 'updatedBy', 'schemaVersion'])
+    function isValidV2RoomDocument(data) {
+      return data is map
+        && hasOnlyAllowedFields(data, [
+          'schemaVersion',
+          'ownerUid',
+          'memberUids',
+          'invitedEmails',
+          'updatedAt',
+          'updatedBy',
+          'payload'
+        ])
+        && hasRequiredFields(data, [
+          'schemaVersion',
+          'ownerUid',
+          'memberUids',
+          'invitedEmails',
+          'updatedAt',
+          'updatedBy',
+          'payload'
+        ])
         && data.schemaVersion is int
-        && data.schemaVersion == 1
+        && data.schemaVersion == 2
+        && isValidUid(data.ownerUid)
+        && isValidMemberUids(data.memberUids, data.ownerUid)
+        && isValidInvitedEmails(data.invitedEmails)
         && isValidUtcIsoTimestamp(data.updatedAt)
         && isValidRole(data.updatedBy)
         && isValidJsonObjectPayload(data.payload);
+    }
+
+    // ===============================================================
+    // Update Authorization Transitions
+    // ===============================================================
+
+    // (a) One-time legacy v1 -> v2 upgrade strictly by verified bootstrap owner.
+    function isLegacyBootstrapUpgrade() {
+      return resource != null
+        && isLegacyRoom(resource.data)
+        && isBootstrapOwner()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.memberUids.size() == 1
+        && request.resource.data.memberUids[0] == request.auth.uid
+        && request.resource.data.invitedEmails.size() == 0
+        && 'payload' in resource.data
+        && request.resource.data.payload == resource.data.payload;
+    }
+
+    // (b) Room owner update: can edit planner data, manage invitedEmails, or remove
+    //     non-owner member, but cannot transfer ownerUid or forge new member UIDs.
+    function isRoomOwnerUpdate() {
+      return resource != null
+        && isV2OwnedRoom(resource.data)
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && 'memberUids' in resource.data
+        && resource.data.memberUids is list
+        && request.resource.data.memberUids.hasOnly(resource.data.memberUids)
+        && request.auth.uid in request.resource.data.memberUids;
+    }
+
+    // (c) Non-owner member update: can edit planner data only; ownership, membership,
+    //     and invite list are strictly immutable.
+    function isNonOwnerMemberUpdate() {
+      return resource != null
+        && isV2OwnedRoom(resource.data)
+        && isRoomMember(resource.data)
+        && resource.data.ownerUid != request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && 'memberUids' in resource.data
+        && request.resource.data.memberUids == resource.data.memberUids
+        && 'invitedEmails' in resource.data
+        && request.resource.data.invitedEmails == resource.data.invitedEmails;
+    }
+
+    // (d) Invited partner atomic self-join: appends only their own UID as memberUids[1]
+    //     when room currently has 1 member, leaving all other fields untouched.
+    function isInvitedPartnerSelfJoin() {
+      return resource != null
+        && isV2OwnedRoom(resource.data)
+        && !isRoomMember(resource.data)
+        && isInvitedUser(resource.data)
+        && 'memberUids' in resource.data
+        && resource.data.memberUids is list
+        && resource.data.memberUids.size() == 1
+        && 'invitedEmails' in resource.data
+        && 'payload' in resource.data
+        && 'updatedAt' in resource.data
+        && 'updatedBy' in resource.data
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.invitedEmails == resource.data.invitedEmails
+        && request.resource.data.payload == resource.data.payload
+        && request.resource.data.updatedAt == resource.data.updatedAt
+        && request.resource.data.updatedBy == resource.data.updatedBy
+        && request.resource.data.memberUids.size() == 2
+        && request.resource.data.memberUids[0] == resource.data.memberUids[0]
+        && request.resource.data.memberUids[1] == request.auth.uid
+        && request.auth.uid != resource.data.ownerUid;
     }
 
     // ===============================================================
@@ -99,16 +288,47 @@ service cloud.firestore {
     // ===============================================================
 
     match /rooms/{roomCode} {
-      // Single-document read by room code only; listing rooms is forbidden.
-      allow get: if isValidRoomCode(roomCode);
+      // Single-document read only. Allowing resource == null lets an authenticated user
+      // detect a nonexistent room via onSnapshot before creating it (prevents null
+      // dereference on resource.data while exposing zero existing room data).
+      allow get: if isValidRoomCode(roomCode)
+        && isAuthenticated()
+        && (
+          resource == null
+          || (isLegacyRoom(resource.data) && isBootstrapOwner())
+          || (isV2OwnedRoom(resource.data) && (isRoomMember(resource.data) || isInvitedUser(resource.data)))
+        );
+
+      // Listing rooms is strictly forbidden to prevent enumeration.
       allow list: if false;
 
-      // Full schema, type, size, and JSON-object envelope validation on both create and update.
-      allow create: if isValidRoomCode(roomCode) && isValidRoomDocument(request.resource.data);
-      allow update: if isValidRoomCode(roomCode) && isValidRoomDocument(request.resource.data);
+      // Authenticated users may create a brand-new v2 room owned solely by themselves.
+      allow create: if isValidRoomCode(roomCode)
+        && isAuthenticated()
+        && isValidV2RoomDocument(request.resource.data)
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.memberUids.size() == 1
+        && request.resource.data.memberUids[0] == request.auth.uid;
 
-      // Disallow destructive deletion of rooms and reminder deduplication logs.
+      // Full v2 schema validation plus strict state/authorization transition on every update.
+      allow update: if isValidRoomCode(roomCode)
+        && isAuthenticated()
+        && isValidV2RoomDocument(request.resource.data)
+        && (
+          isLegacyBootstrapUpgrade()
+          || isRoomOwnerUpdate()
+          || isNonOwnerMemberUpdate()
+          || isInvitedPartnerSelfJoin()
+        );
+
+      // Disallow destructive deletion of rooms from clients.
       allow delete: if false;
+    }
+
+    // Server-only reminder deduplication logs (accessed solely via GCP Service Account
+    // in api/check-reminders.js, which bypasses client Security Rules).
+    match /reminderLogs/{logId} {
+      allow read, write: if false;
     }
 
     // Explicit default deny for all other collections and subcollections.

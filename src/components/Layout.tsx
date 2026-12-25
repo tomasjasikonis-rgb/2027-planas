@@ -376,7 +376,9 @@ export function Layout({
             title={
               syncStatus === 'synced'
                 ? `Sinchronizuojama debesyje (kambarys ${roomCode})`
-                : 'Vietinis režimas: duomenys saugomi tik šiame įrenginyje. Prijunkite kambario kodą Nustatymuose, kad sinchronizuotųsi abiem.'
+                : syncStatus === 'auth_required'
+                  ? 'Prisijunkite su „Google“ Nustatymuose, kad suaktyvintumėte sinchronizaciją'
+                  : 'Vietinis režimas: duomenys saugomi tik šiame įrenginyje. Prijunkite kambario kodą Nustatymuose, kad sinchronizuotųsi abiem.'
             }
             className="w-full h-10 flex items-center rounded-xl text-xs font-medium transition-colors cursor-pointer hover:bg-[var(--surface-hover)] overflow-hidden"
             style={{ color: 'var(--text-subtle)', border: '1px solid transparent' }}
@@ -385,7 +387,10 @@ export function Layout({
               {syncStatus === 'synced' ? (
                 <Cloud className="w-[18px] h-[18px] shrink-0" style={{ color: 'var(--rest)' }} />
               ) : (
-                <CloudOff className="w-[18px] h-[18px] shrink-0" />
+                <CloudOff
+                  className="w-[18px] h-[18px] shrink-0"
+                  style={syncStatus === 'auth_required' ? { color: 'var(--accent)' } : undefined}
+                />
               )}
             </span>
             <span
@@ -394,11 +399,22 @@ export function Layout({
               }`}
             >
               <span className="truncate">
-                {syncStatus === 'synced' ? `Sinchronizuota · ${roomCode}` : 'Vietinis režimas'}
+                {syncStatus === 'synced'
+                  ? `Sinchronizuota · ${roomCode}`
+                  : syncStatus === 'auth_required'
+                    ? 'Prisijungti su Google'
+                    : 'Vietinis režimas'}
               </span>
               <span
                 className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: syncStatus === 'synced' ? 'var(--rest)' : 'var(--text-subtle)' }}
+                style={{
+                  backgroundColor:
+                    syncStatus === 'synced'
+                      ? 'var(--rest)'
+                      : syncStatus === 'auth_required'
+                        ? 'var(--accent)'
+                        : 'var(--text-subtle)',
+                }}
               />
             </span>
           </button>
@@ -489,8 +505,21 @@ export function Layout({
               <Settings2 className="w-4 h-4" />
               <span
                 className="w-2 h-2 rounded-full absolute top-1.5 right-1.5"
-                style={{ backgroundColor: syncStatus === 'synced' ? 'var(--rest)' : 'var(--text-subtle)' }}
-                title={syncStatus === 'synced' ? `Sinchronizuota · ${roomCode}` : 'Vietinis režimas'}
+                style={{
+                  backgroundColor:
+                    syncStatus === 'synced'
+                      ? 'var(--rest)'
+                      : syncStatus === 'auth_required'
+                        ? 'var(--accent)'
+                        : 'var(--text-subtle)',
+                }}
+                title={
+                  syncStatus === 'synced'
+                    ? `Sinchronizuota · ${roomCode}`
+                    : syncStatus === 'auth_required'
+                      ? 'Prisijunkite su „Google“ Nustatymuose'
+                      : 'Vietinis režimas'
+                }
               />
             </button>
           </div>

@@ -42,6 +42,8 @@ Galimi veiksmai (actions masyvo elementai):
    { "type": "update_life_wheel", "area": "sveikata"|"santykiai"|"karjera"|"finansai"|"kuryba"|"poilsis"|"aplinka"|"ramybe", "score": 1..10 }
 15. Metų kalno (ketvirčio) tikslas:
    { "type": "add_mountain_milestone", "quarter": 1|2|3|4, "text": "Tikslo tekstas", "scope": "as"|"bendras" }
+16. Pasikartojanti užduotis (kasdien, darbo dienomis, kas savaitę ar kas mėnesį, pvz., mokesčiai, šiukšlių išvežimas):
+   { "type": "add_recurring_task", "text": "Užduoties pavadinimas", "frequency": "daily"|"weekdays"|"weekly"|"monthly", "daysOfWeek": [0..6] (0=Pr..6=Sk, tik kai weekly), "dayOfMonth": 1..31 (tik kai monthly), "startDate": "YYYY-MM-DD", "timeSlot": "rytas"|"diena"|"vakaras", "reminderTime": "HH:MM" (nebūtina), "priority": "normal"|"butina"|"skubu", "scope": "as"|"bendras" }
 
 Svarbios taisyklės:
 - Visi tekstai turi būti taisyklinga lietuvių kalba, tvarkingai suformuluoti (iš didžiosios raidės, be balso diktavimo šiukšlių).

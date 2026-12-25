@@ -26,9 +26,9 @@ function createMockRes() {
   };
 }
 
-test('isAllowedOrigin permits primary Vercel app, legacy Firebase mirror, and localhost only', () => {
+test('isAllowedOrigin permits primary Vercel app and localhost only', () => {
   assert.equal(isAllowedOrigin('https://2027-planas.vercel.app'), true);
-  assert.equal(isAllowedOrigin('https://planeris-a8e96.web.app'), true);
+  assert.equal(isAllowedOrigin('https://planeris-a8e96.web.app'), false);
   assert.equal(isAllowedOrigin('http://localhost:5173'), true);
   assert.equal(isAllowedOrigin('https://evil.example.com'), false);
   assert.equal(isAllowedOrigin(''), false);
@@ -94,6 +94,64 @@ test('send-push rejects unauthorized requests and invalid subscription endpoints
     );
     assert.equal(invalidSubRes.statusCode, 400);
   } finally {
+    process.env = prevEnv;
+  }
+});
+
+test('firestoreAuth mints RS256 JWT and caches OAuth2 Bearer token', async () => {
+  const crypto = await import('node:crypto');
+  const {
+    getFirestoreAuthHeaders,
+    isServiceAccountConfigured,
+    resetFirestoreAuthCache,
+  } = await import('../api/_firestoreAuth.js');
+
+  const prevEnv = { ...process.env };
+  const originalFetch = globalThis.fetch;
+  resetFirestoreAuthCache();
+
+  try {
+    delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    delete process.env.FIREBASE_CLIENT_EMAIL;
+    delete process.env.FIREBASE_PRIVATE_KEY;
+    assert.equal(isServiceAccountConfigured(), false);
+    assert.deepEqual(await getFirestoreAuthHeaders(), {});
+
+    const { privateKey } = crypto.generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
+
+    process.env.FIREBASE_SERVICE_ACCOUNT_JSON = JSON.stringify({
+      client_email: 'test-sa@planeris-a8e96.iam.gserviceaccount.com',
+      private_key: privateKey,
+      token_uri: 'https://oauth2.googleapis.com/token',
+    });
+
+    let tokenCalls = 0;
+    globalThis.fetch = async (url, opts) => {
+      tokenCalls += 1;
+      assert.equal(url, 'https://oauth2.googleapis.com/token');
+      assert.ok(String(opts.body).includes('assertion='));
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return { access_token: 'mock-access-token', expires_in: 3600 };
+        },
+      };
+    };
+
+    assert.equal(isServiceAccountConfigured(), true);
+    const h1 = await getFirestoreAuthHeaders();
+    const h2 = await getFirestoreAuthHeaders();
+    assert.deepEqual(h1, { Authorization: 'Bearer mock-access-token' });
+    assert.deepEqual(h2, { Authorization: 'Bearer mock-access-token' });
+    assert.equal(tokenCalls, 1);
+  } finally {
+    resetFirestoreAuthCache();
+    globalThis.fetch = originalFetch;
     process.env = prevEnv;
   }
 });

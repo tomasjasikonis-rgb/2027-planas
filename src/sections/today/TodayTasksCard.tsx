@@ -1,9 +1,21 @@
-import React from 'react';
-import { Bell, CalendarPlus, Check, Edit3, GripVertical, Minus, Plus, Trash2 } from 'lucide-react';
-import { DailyTask, TaskPriority, TimeSlotId, ViewMode, VisibilityScope, WeeklyItem } from '../../types';
+import React, { useState } from 'react';
+import { ArrowRight, Bell, CalendarPlus, Check, Edit3, GripVertical, Minus, Plus, Repeat, Trash2 } from 'lucide-react';
+import {
+  DailyTask,
+  RecurrenceFrequency,
+  RecurringTaskRule,
+  TaskPriority,
+  TimeSlotId,
+  ViewMode,
+  VisibilityScope,
+  WeeklyItem,
+} from '../../types';
+import { getMondayWeekdayIndex, parseDateKey, WEEKDAYS_SHORT_LT } from '../../lib/dates2027';
+import { formatRecurrenceLabel } from '../../lib/recurringTasks';
 import { TodayCardSize } from '../../lib/todayLayout';
 import { ScopeSelector } from '../../components/ScopeBadge';
 import { TIME_SLOTS } from './todayHelpers';
+import { RecurringTasksPanel } from './RecurringTasksPanel';
 
 export interface TaskEditDraft {
   text: string;
@@ -11,6 +23,17 @@ export interface TaskEditDraft {
   priority: TaskPriority;
   timeSlot: TimeSlotId;
   scope: VisibilityScope;
+}
+
+export interface AddRecurringTaskPayload {
+  text: string;
+  timeSlot: TimeSlotId;
+  reminderTime?: string;
+  priority: TaskPriority;
+  scope: VisibilityScope;
+  frequency: RecurrenceFrequency;
+  daysOfWeek?: (0 | 1 | 2 | 3 | 4 | 5 | 6)[];
+  dayOfMonth?: number;
 }
 
 interface TodayTasksCardProps {
@@ -22,8 +45,16 @@ interface TodayTasksCardProps {
   cardSize: TodayCardSize;
   layoutEditMode: boolean;
   viewMode: ViewMode;
+  selectedDate: string;
   scopeLabels: { as: string; bendras: string };
   visibleTasks: DailyTask[];
+  undoneTasksCount: number;
+  canMoveUndoneToTomorrow: boolean;
+  onMoveUndoneToTomorrow: () => void;
+  visibleRecurringRules: RecurringTaskRule[];
+  onAddRecurringTask: (payload: AddRecurringTaskPayload) => void;
+  onToggleRecurringActive: (ruleId: string) => void;
+  onDeleteRecurringRule: (ruleId: string) => void;
   unlinkedWeekItems: WeeklyItem[];
   dragTaskId: string | null;
   dragOverSlot: TimeSlotId | null;
@@ -68,8 +99,16 @@ export function TodayTasksCard({
   cardSize,
   layoutEditMode,
   viewMode,
+  selectedDate,
   scopeLabels,
   visibleTasks,
+  undoneTasksCount,
+  canMoveUndoneToTomorrow,
+  onMoveUndoneToTomorrow,
+  visibleRecurringRules,
+  onAddRecurringTask,
+  onToggleRecurringActive,
+  onDeleteRecurringRule,
   unlinkedWeekItems,
   dragTaskId,
   dragOverSlot,
@@ -99,21 +138,54 @@ export function TodayTasksCard({
   onImportWeekItemToDay,
 }: TodayTasksCardProps) {
   const isCompactPlan = cardSize === 'S';
+  const defaultWeekday = getMondayWeekdayIndex(selectedDate);
+  const defaultDayOfMonth = parseDateKey(selectedDate).day;
+  const [slotRepeat, setSlotRepeat] = useState<'none' | RecurrenceFrequency>('none');
+  const [slotWeekdays, setSlotWeekdays] = useState<(0 | 1 | 2 | 3 | 4 | 5 | 6)[]>([defaultWeekday]);
+  const [slotMonthDay, setSlotMonthDay] = useState<number>(defaultDayOfMonth);
+
+  const recurringRuleMap = new Map(visibleRecurringRules.map((r) => [r.id, r]));
+
+  const resetRepeatDraft = () => {
+    setSlotRepeat('none');
+    setSlotWeekdays([getMondayWeekdayIndex(selectedDate)]);
+    setSlotMonthDay(parseDateKey(selectedDate).day);
+  };
 
   return (
     <section {...wrapperProps}>
       {editToolbar}
       <div className="flex items-center justify-between gap-2">
         {headerButton}
-        <button
-          type="button"
-          onClick={() => onToggleCollapse('timeFrames')}
-          className="w-6 h-6 rounded-lg border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)] shrink-0"
-          style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-          title={collapsed.timeFrames ? 'Išskleisti kortelę' : 'Sutraukti kortelę'}
-        >
-          {collapsed.timeFrames ? <Plus className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {undoneTasksCount > 0 && canMoveUndoneToTomorrow && (
+            <button
+              type="button"
+              onClick={onMoveUndoneToTomorrow}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10.5px] font-semibold cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
+              style={{
+                backgroundColor: 'var(--surface-soft)',
+                borderColor: 'var(--border)',
+                color: 'var(--accent)',
+              }}
+              title={`Perkelti neužbaigtas užduotis (${undoneTasksCount}) į rytojų`}
+            >
+              <span className="hidden sm:inline">Neužbaigtas į rytojų</span>
+              <span className="sm:hidden">Į rytojų</span>
+              <span className="tabular-nums">({undoneTasksCount})</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onToggleCollapse('timeFrames')}
+            className="w-6 h-6 rounded-lg border flex items-center justify-center cursor-pointer hover:bg-[var(--surface-hover)] shrink-0"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+            title={collapsed.timeFrames ? 'Išskleisti kortelę' : 'Sutraukti kortelę'}
+          >
+            {collapsed.timeFrames ? <Plus className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
+          </button>
+        </div>
       </div>
 
       {!collapsed.timeFrames && (
@@ -360,6 +432,20 @@ export function TodayTasksCard({
                             </button>
 
                             <div className="flex items-center gap-1.5 shrink-0 ml-auto mt-0.5">
+                              {task.sourceRecurringId && (
+                                <span
+                                  className="inline-flex items-center"
+                                  style={{ color: 'var(--accent)', opacity: 0.85 }}
+                                  title={
+                                    recurringRuleMap.get(task.sourceRecurringId)
+                                      ? `Pasikartojanti · ${formatRecurrenceLabel(recurringRuleMap.get(task.sourceRecurringId)!)}`
+                                      : 'Pasikartojanti užduotis'
+                                  }
+                                >
+                                  <Repeat className="w-3 h-3" />
+                                </span>
+                              )}
+
                               {task.reminderTime && (
                                 <button
                                   type="button"
@@ -445,16 +531,39 @@ export function TodayTasksCard({
                         <form
                           onSubmit={(e) => {
                             e.preventDefault();
-                            onAddTask({
-                              text: slotTitle,
-                              timeSlot: slot.id,
-                              reminderTime: slotReminder,
-                              priority: slotPriority,
-                              scope: slotScope,
-                            });
+                            if (!slotTitle.trim()) return;
+                            if (slotRepeat === 'none') {
+                              onAddTask({
+                                text: slotTitle,
+                                timeSlot: slot.id,
+                                reminderTime: slotReminder,
+                                priority: slotPriority,
+                                scope: slotScope,
+                              });
+                            } else {
+                              onAddRecurringTask({
+                                text: slotTitle,
+                                timeSlot: slot.id,
+                                reminderTime: slotReminder || undefined,
+                                priority: slotPriority,
+                                scope: slotScope,
+                                frequency: slotRepeat,
+                                daysOfWeek:
+                                  slotRepeat === 'weekly'
+                                    ? slotWeekdays.length > 0
+                                      ? slotWeekdays
+                                      : [defaultWeekday]
+                                    : undefined,
+                                dayOfMonth:
+                                  slotRepeat === 'monthly'
+                                    ? Math.max(1, Math.min(31, slotMonthDay || defaultDayOfMonth))
+                                    : undefined,
+                              });
+                            }
                             onChangeSlotTitle('');
                             onChangeSlotReminder('');
                             onChangeSlotPriority('normal');
+                            resetRepeatDraft();
                             onSetAddingSlot(null);
                           }}
                           className="p-3 rounded-xl border space-y-2.5 mt-1 animate-fade-in"
@@ -514,29 +623,106 @@ export function TodayTasksCard({
                               ))}
                             </div>
 
-                            <label
-                              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px]"
-                              style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-                              title="Priminimo laikrodis"
-                            >
-                              <Bell className="w-3 h-3 shrink-0" style={{ color: 'var(--accent)' }} />
-                              <input
-                                type="time"
-                                value={slotReminder}
-                                onChange={(e) => onChangeSlotReminder(e.target.value)}
-                                className="bg-transparent outline-none text-xs w-[74px]"
-                                style={{ color: 'var(--text)' }}
-                              />
-                            </label>
+                            <div className="flex items-center gap-1.5">
+                              <label
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px]"
+                                style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                                title="Kartojimas"
+                              >
+                                <Repeat className="w-3 h-3 shrink-0" style={{ color: slotRepeat === 'none' ? 'var(--text-subtle)' : 'var(--accent)' }} />
+                                <select
+                                  value={slotRepeat}
+                                  onChange={(e) => setSlotRepeat(e.target.value as 'none' | RecurrenceFrequency)}
+                                  className="bg-transparent outline-none text-[11px] cursor-pointer"
+                                  style={{ color: 'var(--text)' }}
+                                >
+                                  <option value="none">Vienkartinė</option>
+                                  <option value="daily">Kasdien</option>
+                                  <option value="weekdays">Pr–Pn</option>
+                                  <option value="weekly">Kas savaitę</option>
+                                  <option value="monthly">Kas mėnesį</option>
+                                </select>
+                              </label>
+
+                              <label
+                                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px]"
+                                style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                                title="Priminimo laikrodis"
+                              >
+                                <Bell className="w-3 h-3 shrink-0" style={{ color: 'var(--accent)' }} />
+                                <input
+                                  type="time"
+                                  value={slotReminder}
+                                  onChange={(e) => onChangeSlotReminder(e.target.value)}
+                                  className="bg-transparent outline-none text-xs w-[74px]"
+                                  style={{ color: 'var(--text)' }}
+                                />
+                              </label>
+                            </div>
                           </div>
+
+                          {slotRepeat === 'weekly' && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {WEEKDAYS_SHORT_LT.map((dayLabel, idx) => {
+                                const wd = idx as 0 | 1 | 2 | 3 | 4 | 5 | 6;
+                                const active = slotWeekdays.includes(wd);
+                                return (
+                                  <button
+                                    key={dayLabel}
+                                    type="button"
+                                    onClick={() =>
+                                      setSlotWeekdays((prev) =>
+                                        prev.includes(wd)
+                                          ? prev.length > 1
+                                            ? prev.filter((d) => d !== wd)
+                                            : prev
+                                          : [...prev, wd].sort((a, b) => a - b)
+                                      )
+                                    }
+                                    className="px-2 py-1 rounded-lg border text-[10px] font-semibold cursor-pointer"
+                                    style={{
+                                      backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+                                      borderColor: active ? 'var(--accent)' : 'var(--border)',
+                                      color: active ? 'var(--accent)' : 'var(--text-muted)',
+                                    }}
+                                  >
+                                    {dayLabel}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {slotRepeat === 'monthly' && (
+                            <label className="inline-flex items-center gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                              Mėnesio diena:
+                              <input
+                                type="number"
+                                min={1}
+                                max={31}
+                                value={slotMonthDay}
+                                onChange={(e) => setSlotMonthDay(Math.max(1, Math.min(31, Number(e.target.value) || 1)))}
+                                className="input-field !py-1 !px-2 !w-16 text-xs text-center tabular-nums"
+                              />
+                              <span>d.</span>
+                            </label>
+                          )}
+
                           <div className="flex items-center justify-between gap-2">
                             <ScopeSelector value={slotScope} onChange={onChangeSlotScope} compact />
                             <div className="flex items-center gap-1.5">
-                              <button type="button" onClick={() => onSetAddingSlot(null)} className="btn-ghost !py-1 !px-2 text-xs">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  resetRepeatDraft();
+                                  onSetAddingSlot(null);
+                                }}
+                                className="btn-ghost !py-1 !px-2 text-xs"
+                              >
                                 Atšaukti
                               </button>
                               <button type="submit" disabled={!slotTitle.trim()} className="btn-primary !py-1 !px-3 text-xs">
-                                Pridėti
+                                {slotRepeat === 'none' ? 'Pridėti' : 'Išsaugoti kartojimą'}
                               </button>
                             </div>
                           </div>
@@ -545,6 +731,7 @@ export function TodayTasksCard({
                         <button
                           type="button"
                           onClick={() => {
+                            resetRepeatDraft();
                             onSetAddingSlot(slot.id);
                             onChangeSlotReminder('');
                             onChangeSlotPriority('normal');
@@ -562,6 +749,13 @@ export function TodayTasksCard({
               );
             })}
           </div>
+
+          <RecurringTasksPanel
+            rules={visibleRecurringRules}
+            scopeLabels={scopeLabels}
+            onToggleActive={onToggleRecurringActive}
+            onDeleteRule={onDeleteRecurringRule}
+          />
 
           {unlinkedWeekItems.length > 0 && (
             <div

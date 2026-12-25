@@ -169,6 +169,7 @@ export function createEmptyAppData(): AppData {
     journal: [],
     lists: [],
     habits: [],
+    recurringTasks: [],
     customQuotes: [],
     partnerCheersSent: {},
   };

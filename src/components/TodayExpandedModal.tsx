@@ -7,6 +7,7 @@ import {
   MonthPhoto,
   PersonDayLog,
   PersonRole,
+  RecurringTaskRule,
   TaskPriority,
   TimeSlotId,
   ViewMode,
@@ -15,6 +16,7 @@ import {
 import { formatLithuanianDate } from '../lib/dates2027';
 import { useMobileBackClose } from '../hooks/useMobileBackClose';
 import { useScopeLabels } from './ScopeBadge';
+import type { AddRecurringTaskPayload } from '../sections/today/TodayTasksCard';
 import { ExpandedVisionPanel } from './today-expanded/ExpandedVisionPanel';
 import { ExpandedProgressPanel, ExpandedTasksPanel } from './today-expanded/ExpandedTasksAndProgressPanels';
 import { ExpandedFocusesPanel, ExpandedHabitsPanel } from './today-expanded/ExpandedFocusAndHabitsPanels';
@@ -42,6 +44,7 @@ interface TodayExpandedModalProps {
   log: PersonDayLog;
   visibleTasks: DailyTask[];
   allTodayTasks: DailyTask[];
+  visibleRecurringRules: RecurringTaskRule[];
   autoQuotes: { text: string; author: string }[];
   onUpdateData: (updater: (prev: AppData) => AppData) => void;
   onUpdatePersonLog: (updater: (prev: PersonDayLog) => PersonDayLog) => void;
@@ -55,6 +58,9 @@ interface TodayExpandedModalProps {
     priority?: TaskPriority;
     scope: VisibilityScope;
   }) => void;
+  onAddRecurringTask: (payload: AddRecurringTaskPayload) => void;
+  onToggleRecurringActive: (ruleId: string) => void;
+  onDeleteRecurringRule: (ruleId: string) => void;
   onMoveUndoneToTomorrow: () => void;
   onCompressImage: (file: File) => Promise<string>;
 }
@@ -102,6 +108,7 @@ export function TodayExpandedModal({
   log,
   visibleTasks,
   allTodayTasks,
+  visibleRecurringRules,
   autoQuotes,
   onUpdateData,
   onUpdatePersonLog,
@@ -109,6 +116,9 @@ export function TodayExpandedModal({
   onDeleteTask,
   onCyclePriority,
   onAddTask,
+  onAddRecurringTask,
+  onToggleRecurringActive,
+  onDeleteRecurringRule,
   onMoveUndoneToTomorrow,
   onCompressImage,
 }: TodayExpandedModalProps) {
@@ -198,11 +208,17 @@ export function TodayExpandedModal({
           {cardId === 'timeFrames' && (
             <ExpandedTasksPanel
               viewMode={viewMode}
+              selectedDate={selectedDate}
               visibleTasks={visibleTasks}
+              visibleRecurringRules={visibleRecurringRules}
               onToggleTask={onToggleTask}
               onDeleteTask={onDeleteTask}
               onCyclePriority={onCyclePriority}
               onAddTask={onAddTask}
+              onAddRecurringTask={onAddRecurringTask}
+              onToggleRecurringActive={onToggleRecurringActive}
+              onDeleteRecurringRule={onDeleteRecurringRule}
+              onMoveUndoneToTomorrow={onMoveUndoneToTomorrow}
             />
           )}
 

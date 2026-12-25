@@ -20,6 +20,7 @@ interface VoiceAssistantModalProps {
   viewMode: ViewMode;
   selectedDate: string;
   onUpdateData: (updater: (prev: AppData) => AppData) => void;
+  onAppliedWithUndo?: (snapshotBefore: AppData, appliedCount: number, summaryLabel?: string) => void;
 }
 
 interface SpeechRecognitionEventLike {
@@ -51,7 +52,7 @@ const AUTO_EXEC_KEY = 'aiskumo-metai-2027:voice-auto-exec';
 
 const EXAMPLE_PROMPTS = [
   'Rytoj 10 val. svarbi užduotis paskambinti ir į pirkinius pieno 2 l',
-  'Sugeneruok įkvepiančią citatą apie ramybę ir pridėk prie mano citatų',
+  'Kas mėnesį 15 dieną 10 val. primink sumokėti mokesčius',
   'Pažymėk, kad išgėriau 2 stiklines vandens ir nuotaika 5 iš 5',
 ];
 
@@ -72,6 +73,7 @@ export function VoiceAssistantModal({
   viewMode,
   selectedDate,
   onUpdateData,
+  onAppliedWithUndo,
 }: VoiceAssistantModalProps) {
   useMobileBackClose(open, onClose);
 
@@ -144,14 +146,20 @@ export function VoiceAssistantModal({
   };
 
   const executeActions = useCallback(
-    (itemsToRun: VoiceAction[]) => {
+    (itemsToRun: VoiceAction[], summaryLabel?: string) => {
       if (itemsToRun.length === 0) return;
       const otherRole: PersonRole = role === 'as' ? 'partneris' : 'as';
       const myName = getRoleDisplayName(data, role);
       const partnerSubs = data.pushSubscriptions?.[otherRole] ?? [];
+      const snapshotBefore = data;
 
-      let appliedTotal = 0;
-      let pingsToPush: string[] = [];
+      const preview = applyVoiceActions(snapshotBefore, itemsToRun, {
+        role,
+        viewMode,
+        selectedDate,
+      });
+      const appliedTotal = preview.appliedCount;
+      const pingsToPush = preview.partnerMessagesToPush;
 
       onUpdateData((prev) => {
         const res = applyVoiceActions(prev, itemsToRun, {
@@ -159,10 +167,12 @@ export function VoiceAssistantModal({
           viewMode,
           selectedDate,
         });
-        appliedTotal = res.appliedCount;
-        pingsToPush = res.partnerMessagesToPush;
         return res.nextData;
       });
+
+      if (appliedTotal > 0) {
+        onAppliedWithUndo?.(snapshotBefore, appliedTotal, summaryLabel);
+      }
 
       if (pingsToPush.length > 0 && partnerSubs.length > 0) {
         for (const msg of pingsToPush) {
@@ -199,9 +209,9 @@ export function VoiceAssistantModal({
       window.setTimeout(() => {
         setDoneMessage(null);
         onClose();
-      }, 1100);
+      }, 900);
     },
-    [data, onClose, onUpdateData, role, selectedDate, viewMode]
+    [data, onAppliedWithUndo, onClose, onUpdateData, role, selectedDate, viewMode]
   );
 
   const handleAnalyze = useCallback(
@@ -258,7 +268,7 @@ export function VoiceAssistantModal({
 
       const hasPartnerPing = parsedActions.some((a) => a.type === 'send_partner_ping');
       if (autoExecute && !hasPartnerPing) {
-        executeActions(parsedActions);
+        executeActions(parsedActions, res.summary);
         return;
       }
 
@@ -629,7 +639,10 @@ export function VoiceAssistantModal({
                   type="button"
                   disabled={selectedCount === 0}
                   onClick={() =>
-                    executeActions(actions.filter((_, i) => checkedMap[i] !== false))
+                    executeActions(
+                      actions.filter((_, i) => checkedMap[i] !== false),
+                      summary ?? undefined
+                    )
                   }
                   className="btn-primary text-xs"
                 >
