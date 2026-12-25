@@ -32,13 +32,16 @@ jobs:
         run: |
           printf '%s\n' "$ENV_PRODUCTION" > .env.local
 
+      - name: Run unit tests
+        run: npm test
+
       - name: Build production bundle
         run: npm run build
 
       - name: Verify Firebase and Push config in bundle
         run: |
-          grep -q "planeris-a8e96" dist/assets/index-*.js
-          grep -q "2027-planas.vercel.app/api/send-push" dist/assets/index-*.js
+          grep -rq "planeris-a8e96" dist/assets
+          grep -rq "2027-planas.vercel.app/api/send-push" dist/assets
 
       - name: Deploy to Firebase Hosting (live)
         uses: FirebaseExtended/action-hosting-deploy@v0

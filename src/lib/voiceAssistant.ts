@@ -129,10 +129,18 @@ export interface VoiceAssistantResponse {
 
 const PUSH_API_URL = (import.meta.env.VITE_PUSH_API_URL ?? '').trim();
 const PUSH_API_SECRET = (import.meta.env.VITE_PUSH_API_SECRET ?? '').trim();
-const VOICE_API_URL =
-  (import.meta.env.VITE_VOICE_API_URL ?? '').trim() ||
-  (PUSH_API_URL ? PUSH_API_URL.replace(/\/api\/send-push\/?$/i, '/api/voice-assistant') : '') ||
-  'https://2027-planas.vercel.app/api/voice-assistant';
+
+function resolveVoiceApiUrl(): string {
+  const explicit = (import.meta.env.VITE_VOICE_API_URL ?? '').trim();
+  if (explicit) return explicit;
+  if (PUSH_API_URL) return PUSH_API_URL.replace(/\/api\/send-push\/?$/i, '/api/voice-assistant');
+  if (typeof window !== 'undefined' && /\.vercel\.app$/i.test(window.location.hostname)) {
+    return '/api/voice-assistant';
+  }
+  return 'https://2027-planas.vercel.app/api/voice-assistant';
+}
+
+const VOICE_API_URL = resolveVoiceApiUrl();
 
 const MAX_503_RETRIES = 3;
 

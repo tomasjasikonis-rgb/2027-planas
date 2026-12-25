@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Mic } from 'lucide-react';
 import { NavSection, PeriodicReminderSettings, PersonRole, PushSubscriptionRecord, ViewMode, VisibilityScope } from './types';
 import { getDefault2027Today, getWeekKeyForDate, parseDateKey } from './lib/dates2027';
@@ -6,16 +6,45 @@ import { removePushEndpoints, upsertPushSubscription } from './lib/pushNotificat
 import { getScopeLabels } from './lib/storage';
 import { useAppState } from './hooks/useAppState';
 import { Layout } from './components/Layout';
-import { QuickSearchModal, SearchJumpTarget } from './components/QuickSearchModal';
+import type { SearchJumpTarget } from './components/QuickSearchModal';
 import { ScopeLabelsProvider } from './components/ScopeBadge';
-import { SyncSettingsModal } from './components/SyncSettingsModal';
-import { VoiceAssistantModal } from './components/VoiceAssistantModal';
 import { TodaySection } from './sections/TodaySection';
-import { MountainSection } from './sections/MountainSection';
-import { MonthsSection } from './sections/MonthsSection';
-import { WeekSection } from './sections/WeekSection';
-import { DiscoverySection } from './sections/DiscoverySection';
-import { ListsSection } from './sections/ListsSection';
+
+const MountainSection = lazy(() =>
+  import('./sections/MountainSection').then((m) => ({ default: m.MountainSection }))
+);
+const MonthsSection = lazy(() =>
+  import('./sections/MonthsSection').then((m) => ({ default: m.MonthsSection }))
+);
+const WeekSection = lazy(() =>
+  import('./sections/WeekSection').then((m) => ({ default: m.WeekSection }))
+);
+const DiscoverySection = lazy(() =>
+  import('./sections/DiscoverySection').then((m) => ({ default: m.DiscoverySection }))
+);
+const ListsSection = lazy(() =>
+  import('./sections/ListsSection').then((m) => ({ default: m.ListsSection }))
+);
+const SyncSettingsModal = lazy(() =>
+  import('./components/SyncSettingsModal').then((m) => ({ default: m.SyncSettingsModal }))
+);
+const QuickSearchModal = lazy(() =>
+  import('./components/QuickSearchModal').then((m) => ({ default: m.QuickSearchModal }))
+);
+const VoiceAssistantModal = lazy(() =>
+  import('./components/VoiceAssistantModal').then((m) => ({ default: m.VoiceAssistantModal }))
+);
+
+function SectionLoadingFallback() {
+  return (
+    <div
+      className="min-h-[40vh] flex items-center justify-center text-sm"
+      style={{ color: 'var(--text-muted)' }}
+    >
+      Kraunama...
+    </div>
+  );
+}
 
 const VIEW_MODE_KEY = 'aiskumo-metai-2027:view-mode';
 
@@ -159,130 +188,140 @@ export function App() {
         onClearDemoData={clearDemoData}
       >
         <div key={activeSection} className="animate-section-enter">
-          {activeSection === 'siandiena' && (
-            <TodaySection
-              data={data}
-              role={role}
-              viewMode={viewMode}
-              onChangeViewMode={setViewMode}
-              selectedDate={selectedDate}
-              onChangeDate={setSelectedDate}
-              onUpdateData={updateData}
-            />
-          )}
-          {activeSection === 'savaite' && (
-            <WeekSection
-              data={data}
-              role={role}
-              viewMode={viewMode}
-              onChangeViewMode={setViewMode}
-              selectedWeekKey={selectedWeekKey}
-              onChangeWeekKey={setSelectedWeekKey}
-              onUpdateData={updateData}
-              onOpenDateInToday={handleOpenDateInToday}
-            />
-          )}
-          {activeSection === 'menesiai' && (
-            <MonthsSection
-              data={data}
-              role={role}
-              viewMode={viewMode}
-              onChangeViewMode={setViewMode}
-              selectedMonth={selectedMonth}
-              selectedYear={selectedYear}
-              onChangeMonth={(m, y) => {
-                setSelectedMonth(m);
-                if (typeof y === 'number') setSelectedYear(y);
-              }}
-              onUpdateData={updateData}
-              onOpenDateInToday={handleOpenDateInToday}
-            />
-          )}
-          {activeSection === 'metai' && (
-            <MountainSection
-              data={data}
-              role={role}
-              viewMode={viewMode}
-              onChangeViewMode={setViewMode}
-              onUpdateData={updateData}
-              onOpenDateInToday={handleOpenDateInToday}
-            />
-          )}
-          {activeSection === 'atradimas' && (
-            <DiscoverySection
-              data={data}
-              role={role}
-              viewMode={viewMode}
-              onChangeViewMode={setViewMode}
-              referenceDate={selectedDate}
-              onUpdateData={updateData}
-            />
-          )}
-          {activeSection === 'sarasai' && (
-            <ListsSection
-              data={data}
-              role={role}
-              viewMode={viewMode}
-              onChangeViewMode={setViewMode}
-              onUpdateData={updateData}
-            />
-          )}
+          <Suspense fallback={<SectionLoadingFallback />}>
+            {activeSection === 'siandiena' && (
+              <TodaySection
+                data={data}
+                role={role}
+                viewMode={viewMode}
+                onChangeViewMode={setViewMode}
+                selectedDate={selectedDate}
+                onChangeDate={setSelectedDate}
+                onUpdateData={updateData}
+              />
+            )}
+            {activeSection === 'savaite' && (
+              <WeekSection
+                data={data}
+                role={role}
+                viewMode={viewMode}
+                onChangeViewMode={setViewMode}
+                selectedWeekKey={selectedWeekKey}
+                onChangeWeekKey={setSelectedWeekKey}
+                onUpdateData={updateData}
+                onOpenDateInToday={handleOpenDateInToday}
+              />
+            )}
+            {activeSection === 'menesiai' && (
+              <MonthsSection
+                data={data}
+                role={role}
+                viewMode={viewMode}
+                onChangeViewMode={setViewMode}
+                selectedMonth={selectedMonth}
+                selectedYear={selectedYear}
+                onChangeMonth={(m, y) => {
+                  setSelectedMonth(m);
+                  if (typeof y === 'number') setSelectedYear(y);
+                }}
+                onUpdateData={updateData}
+                onOpenDateInToday={handleOpenDateInToday}
+              />
+            )}
+            {activeSection === 'metai' && (
+              <MountainSection
+                data={data}
+                role={role}
+                viewMode={viewMode}
+                onChangeViewMode={setViewMode}
+                onUpdateData={updateData}
+                onOpenDateInToday={handleOpenDateInToday}
+              />
+            )}
+            {activeSection === 'atradimas' && (
+              <DiscoverySection
+                data={data}
+                role={role}
+                viewMode={viewMode}
+                onChangeViewMode={setViewMode}
+                referenceDate={selectedDate}
+                onUpdateData={updateData}
+              />
+            )}
+            {activeSection === 'sarasai' && (
+              <ListsSection
+                data={data}
+                role={role}
+                viewMode={viewMode}
+                onChangeViewMode={setViewMode}
+                onUpdateData={updateData}
+              />
+            )}
+          </Suspense>
         </div>
       </Layout>
 
-      <SyncSettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        data={data}
-        onUpdateProfileNames={(profileNames) => updateData((prev) => ({ ...prev, profileNames }))}
-        onUpdateScopeLabels={(nextLabels) => updateData((prev) => ({ ...prev, scopeLabels: nextLabels }))}
-        theme={theme}
-        onSelectTheme={setTheme}
-        colorMode={colorMode}
-        onChangeColorMode={setColorMode}
-        role={role}
-        onSelectRole={setRole}
-        roomCode={roomCode}
-        onSaveRoomCode={setRoomCode}
-        firebaseAvailable={firebaseAvailable}
-        syncStatus={syncStatus}
-        syncMessage={syncMessage}
-        lastSyncedAt={lastSyncedAt}
-        onForceSync={forceSyncNow}
-        onClearDemoData={clearDemoData}
-        onRestoreDemoData={restoreDemoData}
-        onImportData={(imported) => updateData(() => ({ ...imported, isDemoData: false }))}
-        onSavePushSubscription={(targetRole: PersonRole, sub: PushSubscriptionRecord) =>
-          updateData((prev) => ({
-            ...prev,
-            pushSubscriptions: upsertPushSubscription(prev.pushSubscriptions, targetRole, sub),
-          }))
-        }
-        onRemovePushEndpoints={(targetRole: PersonRole, endpoints: string[]) =>
-          updateData((prev) => ({
-            ...prev,
-            pushSubscriptions: removePushEndpoints(prev.pushSubscriptions, targetRole, endpoints),
-          }))
-        }
-        onUpdatePeriodicReminder={(targetRole: PersonRole, nextSettings: PeriodicReminderSettings) =>
-          updateData((prev) => ({
-            ...prev,
-            periodicReminderByPerson: {
-              ...(prev.periodicReminderByPerson ?? {}),
-              [targetRole]: nextSettings,
-            },
-          }))
-        }
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SyncSettingsModal
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            data={data}
+            onUpdateProfileNames={(profileNames) => updateData((prev) => ({ ...prev, profileNames }))}
+            onUpdateScopeLabels={(nextLabels) => updateData((prev) => ({ ...prev, scopeLabels: nextLabels }))}
+            theme={theme}
+            onSelectTheme={setTheme}
+            colorMode={colorMode}
+            onChangeColorMode={setColorMode}
+            role={role}
+            onSelectRole={setRole}
+            roomCode={roomCode}
+            onSaveRoomCode={setRoomCode}
+            firebaseAvailable={firebaseAvailable}
+            syncStatus={syncStatus}
+            syncMessage={syncMessage}
+            lastSyncedAt={lastSyncedAt}
+            onForceSync={forceSyncNow}
+            onClearDemoData={clearDemoData}
+            onRestoreDemoData={restoreDemoData}
+            onImportData={(imported) => updateData(() => ({ ...imported, isDemoData: false }))}
+            onSavePushSubscription={(targetRole: PersonRole, sub: PushSubscriptionRecord) =>
+              updateData((prev) => ({
+                ...prev,
+                pushSubscriptions: upsertPushSubscription(prev.pushSubscriptions, targetRole, sub),
+              }))
+            }
+            onRemovePushEndpoints={(targetRole: PersonRole, endpoints: string[]) =>
+              updateData((prev) => ({
+                ...prev,
+                pushSubscriptions: removePushEndpoints(prev.pushSubscriptions, targetRole, endpoints),
+              }))
+            }
+            onUpdatePeriodicReminder={(targetRole: PersonRole, nextSettings: PeriodicReminderSettings) =>
+              updateData((prev) => ({
+                ...prev,
+                periodicReminderByPerson: {
+                  ...(prev.periodicReminderByPerson ?? {}),
+                  [targetRole]: nextSettings,
+                },
+              }))
+            }
+          />
+        </Suspense>
+      )}
 
-      <QuickSearchModal
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        data={data}
-        role={role}
-        viewMode={viewMode}
-        onJump={handleSearchJump}
-      />
+      {searchOpen && (
+        <Suspense fallback={null}>
+          <QuickSearchModal
+            open={searchOpen}
+            onClose={() => setSearchOpen(false)}
+            data={data}
+            role={role}
+            viewMode={viewMode}
+            onJump={handleSearchJump}
+          />
+        </Suspense>
+      )}
 
       {/* Universalus balso asistento mygtukas (visada pasiekiamas visose skiltyse) */}
       {!voiceOpen && !settingsOpen && !searchOpen && (
@@ -303,15 +342,19 @@ export function App() {
         </button>
       )}
 
-      <VoiceAssistantModal
-        open={voiceOpen}
-        onClose={() => setVoiceOpen(false)}
-        data={data}
-        role={role}
-        viewMode={viewMode}
-        selectedDate={selectedDate}
-        onUpdateData={updateData}
-      />
+      {voiceOpen && (
+        <Suspense fallback={null}>
+          <VoiceAssistantModal
+            open={voiceOpen}
+            onClose={() => setVoiceOpen(false)}
+            data={data}
+            role={role}
+            viewMode={viewMode}
+            selectedDate={selectedDate}
+            onUpdateData={updateData}
+          />
+        </Suspense>
+      )}
     </ScopeLabelsProvider>
   );
 }

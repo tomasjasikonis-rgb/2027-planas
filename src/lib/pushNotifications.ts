@@ -1,8 +1,21 @@
 import { PersonRole, PushSubscriptionRecord } from '../types';
 
 const VAPID_PUBLIC_KEY = (import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim();
-const PUSH_API_URL = (import.meta.env.VITE_PUSH_API_URL ?? '').trim() || '/api/send-push';
 const PUSH_API_SECRET = (import.meta.env.VITE_PUSH_API_SECRET ?? '').trim();
+
+function resolvePushApiUrl(): string {
+  const explicit = (import.meta.env.VITE_PUSH_API_URL ?? '').trim();
+  if (explicit) return explicit;
+  if (
+    typeof window !== 'undefined' &&
+    /(planeris-a8e96\.web\.app|planeris-a8e96\.firebaseapp\.com)$/i.test(window.location.hostname)
+  ) {
+    return 'https://2027-planas.vercel.app/api/send-push';
+  }
+  return '/api/send-push';
+}
+
+const PUSH_API_URL = resolvePushApiUrl();
 
 export function isWebPushConfigured(): boolean {
   return Boolean(VAPID_PUBLIC_KEY);

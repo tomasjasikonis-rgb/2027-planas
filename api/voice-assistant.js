@@ -63,7 +63,14 @@ Svarbios taisyklės:
 
 const RETRYABLE_503_MAX_RETRIES = 3;
 
+function getRetryBaseDelayMs() {
+  const raw = Number(process.env.VOICE_RETRY_DELAY_MS);
+  if (Number.isFinite(raw) && raw >= 0 && raw <= 5000) return raw;
+  return 400;
+}
+
 function sleep(ms) {
+  if (ms <= 0) return Promise.resolve();
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
@@ -85,6 +92,7 @@ async function callGeminiModel(apiKey, modelName, userPrompt, max503Retries = RE
     },
   });
 
+  const baseDelayMs = getRetryBaseDelayMs();
   for (let attempt = 0; attempt <= max503Retries; attempt += 1) {
     const response = await fetch(url, {
       method: 'POST',
@@ -93,7 +101,7 @@ async function callGeminiModel(apiKey, modelName, userPrompt, max503Retries = RE
     });
 
     if (response.status === 503 && attempt < max503Retries) {
-      await sleep(400 * (attempt + 1));
+      await sleep(baseDelayMs * (attempt + 1));
       continue;
     }
 
@@ -217,7 +225,13 @@ export default async function handler(req, res) {
       .trim();
 
     const parsed = JSON.parse(cleaned);
-    const actions = Array.isArray(parsed.actions) ? parsed.actions.slice(0, 20) : [];
+    const rawActions = Array.isArray(parsed.actions) ? parsed.actions.slice(0, 20) : [];
+    const actions = rawActions.map((action) => {
+      if (action && action.type === 'send_partner_ping' && typeof action.message === 'string') {
+        return { ...action, message: action.message.replace(/⏰/g, '').trim() };
+      }
+      return action;
+    });
     const summary =
       typeof parsed.summary === 'string' && parsed.summary.trim()
         ? parsed.summary.trim()

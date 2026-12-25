@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowRight,
@@ -83,8 +83,12 @@ import {
 import { useMobileBackClose } from '../hooks/useMobileBackClose';
 import { ScopeSelector, useScopeLabels } from '../components/ScopeBadge';
 import { MiniCalendarPopover } from '../components/MiniCalendarPopover';
-import { ExpandedCardId, TodayExpandedModal } from '../components/TodayExpandedModal';
+import type { ExpandedCardId } from '../components/TodayExpandedModal';
 import { SwipeablePartnerPing } from '../components/SwipeablePartnerPing';
+
+const TodayExpandedModal = lazy(() =>
+  import('../components/TodayExpandedModal').then((m) => ({ default: m.TodayExpandedModal }))
+);
 
 interface TodaySectionProps {
   data: AppData;
@@ -3282,28 +3286,32 @@ export function TodaySection({
       </div>
 
       {/* Didelis 85–90% ekrano langas paspaudus bet kurios kortelės antraštę */}
-      <TodayExpandedModal
-        cardId={expandedCard}
-        onClose={() => setExpandedCard(null)}
-        data={data}
-        role={role}
-        viewMode={viewMode}
-        onChangeViewMode={onChangeViewMode}
-        selectedDate={selectedDate}
-        selectedMonth={selectedMonth}
-        log={log}
-        visibleTasks={visibleTasks}
-        allTodayTasks={dayRecord.tasks}
-        autoQuotes={AUTO_QUOTES}
-        onUpdateData={onUpdateData}
-        onUpdatePersonLog={updatePersonLog}
-        onToggleTask={handleToggleTask}
-        onDeleteTask={handleDeleteTask}
-        onCyclePriority={handleCyclePriority}
-        onAddTask={addTask}
-        onMoveUndoneToTomorrow={handleMoveUndoneToTomorrow}
-        onCompressImage={compressVisionImage}
-      />
+      {expandedCard && (
+        <Suspense fallback={null}>
+          <TodayExpandedModal
+            cardId={expandedCard}
+            onClose={() => setExpandedCard(null)}
+            data={data}
+            role={role}
+            viewMode={viewMode}
+            onChangeViewMode={onChangeViewMode}
+            selectedDate={selectedDate}
+            selectedMonth={selectedMonth}
+            log={log}
+            visibleTasks={visibleTasks}
+            allTodayTasks={dayRecord.tasks}
+            autoQuotes={AUTO_QUOTES}
+            onUpdateData={onUpdateData}
+            onUpdatePersonLog={updatePersonLog}
+            onToggleTask={handleToggleTask}
+            onDeleteTask={handleDeleteTask}
+            onCyclePriority={handleCyclePriority}
+            onAddTask={addTask}
+            onMoveUndoneToTomorrow={handleMoveUndoneToTomorrow}
+            onCompressImage={compressVisionImage}
+          />
+        </Suspense>
+      )}
 
       {/* Vizijos nuotraukos peržiūra */}
       {visionLightbox &&

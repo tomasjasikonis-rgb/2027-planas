@@ -42,6 +42,17 @@ function findMatchedPeriodicSlot(settings, minutesOfDay) {
   return null;
 }
 
+function buildTaskReminderTitle(task, timeStr) {
+  const prefix =
+    task?.priority === 'skubu'
+      ? '⏰ 🔴 LABAI SKUBU'
+      : task?.priority === 'butina'
+        ? '⏰ Būtina'
+        : '⏰ Priminimas';
+  const scopeHint = task?.scope === 'bendras' ? ' · Mūsų' : '';
+  return `${prefix} · ${timeStr}${scopeHint}`;
+}
+
 function formatNudgeTitle(count, importantOnly) {
   const mod10 = count % 10;
   const mod100 = count % 100;
@@ -350,14 +361,7 @@ export default async function handler(req, res) {
 
       if (targetSubs.length === 0) continue;
 
-      const prefix =
-        task.priority === 'skubu'
-          ? '⏰ 🔴 LABAI SKUBU'
-          : task.priority === 'butina'
-            ? '⏰ Būtina'
-            : '⏰ Priminimas';
-      const scopeHint = task.scope === 'bendras' ? ' · Mūsų' : '';
-      const title = `${prefix} · ${timeStr}${scopeHint}`;
+      const title = buildTaskReminderTitle(task, timeStr);
       const body = String(task.text).trim().slice(0, 240);
       const tag = `task-rem-${nowParts.dateKey}-${task.id}-${timeStr}`;
 
@@ -472,3 +476,12 @@ export default async function handler(req, res) {
     });
   }
 }
+
+export {
+  buildTaskReminderTitle,
+  findMatchedPeriodicSlot,
+  formatNudgeBody,
+  formatNudgeTitle,
+  getPeriodicSettingsForRole,
+  parseReminderMinutes,
+};
