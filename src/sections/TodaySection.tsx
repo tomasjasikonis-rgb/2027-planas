@@ -1363,7 +1363,7 @@ export function TodaySection({
       {/* Plaukiojanti „Atšaukti (Undo)“ juosta apačioje */}
       {undoToast &&
         createPortal(
-          <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[110] px-4 w-full max-w-md animate-fade-in">
+          <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 left-1/2 -translate-x-1/2 z-[110] px-4 w-full max-w-md animate-fade-in">
             <div
               className="rounded-2xl border overflow-hidden shadow-2xl"
               style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)' }}

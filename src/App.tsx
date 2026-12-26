@@ -463,7 +463,7 @@ export function App() {
         <button
           type="button"
           onClick={() => setVoiceOpen(true)}
-          className="fixed right-4 bottom-20 lg:bottom-6 lg:right-6 z-40 w-14 h-14 rounded-full flex items-center justify-center shadow-xl cursor-pointer transition-transform hover:scale-105 active:scale-95 border"
+          className="fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 lg:right-6 z-40 w-14 h-14 rounded-full flex items-center justify-center shadow-xl cursor-pointer transition-transform hover:scale-105 active:scale-95 border"
           style={{
             backgroundColor: 'var(--accent)',
             color: 'var(--accent-contrast)',
@@ -495,7 +495,7 @@ export function App() {
       {/* Plaukiojanti „Atšaukti (Undo)“ juosta po balso asistento veiksmų */}
       {voiceUndoToast &&
         createPortal(
-          <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[115] px-4 w-full max-w-md animate-fade-in">
+          <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 left-1/2 -translate-x-1/2 z-[115] px-4 w-full max-w-md animate-fade-in">
             <div
               className="rounded-2xl border overflow-hidden shadow-2xl"
               style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)' }}
